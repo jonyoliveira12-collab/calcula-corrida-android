@@ -28,7 +28,7 @@ class UnifiedDesignTest {
         fun launch(type:Class<out Activity>){activity=inst.startActivitySync(Intent(context,type).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));inst.waitForIdleSync()}
         fun close(){inst.runOnMainSync{activity?.finish()};inst.waitForIdleSync();activity=null}
         fun tab(name:String){inst.runOnMainSync{views(activity!!.window.decorView).first{it.contentDescription?.toString()==name && it.isClickable}.performClick()};inst.waitForIdleSync()}
-        fun screen(name:String){inst.waitForIdleSync();Thread.sleep(350);val image=inst.uiAutomation.takeScreenshot()!!;val dir=java.io.File(context.filesDir,"screenshots").apply{mkdirs()};java.io.File(dir,name).outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};image.recycle()}
+        fun screen(name:String){DashboardCapture.save(activity!!,java.io.File(context.filesDir,"screenshots/$name"))}
         try {
             context.getSharedPreferences("settings",0).edit().putBoolean("notification_permission_asked",true).putBoolean("card_neon_animated",false).commit()
             val now=System.currentTimeMillis()

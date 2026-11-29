@@ -26,7 +26,7 @@ class CockpitDashboardTest {
         fun views(view:View):List<View> = listOf(view)+if(view is ViewGroup)(0 until view.childCount).flatMap{views(view.getChildAt(it))}else emptyList()
         fun close(){inst.runOnMainSync{activity?.finish()};inst.waitForIdleSync();activity=null}
         fun launch(){activity=inst.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));inst.waitForIdleSync()}
-        fun screen(name:String){inst.waitForIdleSync();val image=inst.uiAutomation.takeScreenshot()!!;val dir=java.io.File(context.filesDir,"screenshots").apply{mkdirs()};java.io.File(dir,name).outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};image.recycle()}
+        fun screen(name:String){DashboardCapture.save(activity!!,java.io.File(context.filesDir,"screenshots/$name"))}
         try {
             context.getSharedPreferences("settings",0).edit().putBoolean("notification_permission_asked",true).commit()
             val offers=JSONArray().put(JSONObject().put("timestamp",System.currentTimeMillis()).put("app","Uber").put("fare",49.04).put("totalKm",21.9).put("minutes",28.0).put("perKm",2.24).put("perHour",105.09).put("classification","GOOD"))
@@ -47,6 +47,9 @@ class CockpitDashboardTest {
                             val rect=android.graphics.Rect();assertTrue("Verdict visible without scrolling on $label/$theme",verdict.getGlobalVisibleRect(rect));assertEquals(verdict.height,rect.height())
                         }
                         assertFalse(all.filterIsInstance<TextView>().any{it.text.toString().contains("ASSINATURAS • EM BREVE")})
+                        val target=all.filterIsInstance<TextView>().first{it.text.toString()=="R$ 50,00"};val count=all.filterIsInstance<TextView>().first{it.text.toString()=="2"}
+                        val targetRect=android.graphics.Rect();val countRect=android.graphics.Rect();assertTrue(target.getGlobalVisibleRect(targetRect));assertTrue(count.getGlobalVisibleRect(countRect));assertTrue("Summary numbers must remain separated on $label/$theme",targetRect.right<countRect.left)
+                        assertTrue("Target amount fits its column",target.paint.measureText(target.text.toString())<=target.width-target.paddingLeft-target.paddingRight+1)
                     }
                     screen("cockpit-$label-$theme.png")
                     inst.runOnMainSync{views(activity!!.window.decorView).first{it.contentDescription?.toString()=="Mostrar ofertas: 99"}.performClick()};inst.waitForIdleSync()

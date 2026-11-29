@@ -114,7 +114,7 @@ class MainActivity : Activity() {
                 maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(14,if(resources.configuration.screenWidthDp>=600)26 else 22,1,android.util.TypedValue.COMPLEX_UNIT_SP)
                 text=android.text.SpannableString("JHONDRIVER").apply{setSpan(android.text.style.ForegroundColorSpan(brandGold),0,4,0)}
             })
-            addView(label("INTELIGÊNCIA PARA CADA PERCURSO", 9f, brandGold, true).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
+            addView(label("INTELIGÊNCIA PARA CADA PERCURSO", 9f, brandGold, true).apply{maxLines=1;visibility=if(resources.configuration.screenWidthDp<360)View.GONE else View.VISIBLE;setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
             addView(label("Versão ${packageManager.getPackageInfo(packageName,0).versionName}", 9f, brandGold, false))
         }
         brandRow.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -257,7 +257,7 @@ class MainActivity : Activity() {
         val goal=card().apply {setPadding(dp(12),dp(10),dp(12),dp(8))}
         val goalRow=horizontal()
         goalRow.addView(metric("META POR HORA",money(prefs.getFloat("min_per_hour",50f))),weight())
-        goalRow.addView(metric("OFERTAS HOJE",today.size.toString()),weight())
+        goalRow.addView(metric("OFERTAS HOJE",today.size.toString()).apply{setPadding(dp(10),0,0,0)},weight())
         goalRow.addView(label("AJUSTAR LIMITES",10f,gold,true).apply{
             gravity=Gravity.CENTER;maxLines=2;minHeight=dp(48);setPadding(dp(6),dp(4),dp(6),dp(4))
             background=rounded(bgInput,12,border);isClickable=true;isFocusable=true;contentDescription="Ajustar metas e limites"
@@ -317,7 +317,7 @@ class MainActivity : Activity() {
         fun feature(title: String, key: String) {
             val tile = card().apply{setPadding(dp(12),dp(8),dp(12),dp(8))}
             val row = horizontal()
-            row.addView(label(title, 15f, white, true), weight())
+            row.addView(label(if(resources.configuration.screenWidthDp<360)title.substringAfter(" ") else title, 15f, white, true).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(10,15,1,android.util.TypedValue.COMPLEX_UNIT_SP)}, weight())
             row.addView(Switch(this).apply {
                 contentDescription = title
                 isChecked = prefs.getBoolean(key, false) && prefs.getBoolean("reader_disclosure_accepted", false)
@@ -1052,8 +1052,8 @@ class MainActivity : Activity() {
 
     private fun metric(title: String, value: String): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        addView(label(title, 10f, muted, true))
-        addView(label(value, 26f, gold, true, 6, 0).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(14,28,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
+        addView(label(title, 10f, muted, true).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP)},LinearLayout.LayoutParams(-1,dp(16)))
+        addView(label(value, 26f, gold, true, 4, 0).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(10,26,1,android.util.TypedValue.COMPLEX_UNIT_SP)},LinearLayout.LayoutParams(-1,dp(38)))
     }
 
     private fun financeStat(title: String, value: String): LinearLayout = LinearLayout(this).apply {
