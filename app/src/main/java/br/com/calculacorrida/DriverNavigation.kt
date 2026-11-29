@@ -43,7 +43,7 @@ object DriverNavigation {
             val glyph=when(key){"Início"->"home";"Semáforo"->"target";"Histórico"->"history";"Amigos"->"people";"PX"->"chat";else->"settings"}
             cell.addView(FriendsGlyph(activity,glyph,if(active)Color.BLACK else colors.gold),LinearLayout.LayoutParams(dp(30),dp(30)))
             cell.addView(TextView(activity).apply{
-                text=title;gravity=Gravity.CENTER;maxLines=1;setTextColor(if(active)Color.BLACK else colors.text)
+                text=if(key=="Perfil")"Ajustes" else title;gravity=Gravity.CENTER;maxLines=1;setTextColor(if(active)Color.BLACK else colors.text)
                 typeface=if(active)Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 setAutoSizeTextTypeUniformWithConfiguration(7,if(activity.resources.configuration.screenWidthDp>=600)12 else 9,1,android.util.TypedValue.COMPLEX_UNIT_SP)
             },LinearLayout.LayoutParams(-1,dp(19)))
