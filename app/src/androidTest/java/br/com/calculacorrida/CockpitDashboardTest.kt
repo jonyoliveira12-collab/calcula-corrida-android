@@ -40,6 +40,10 @@ class CockpitDashboardTest {
                         val all=views(activity!!.window.decorView);val gauges=all.filterIsInstance<CockpitGaugeView>();assertEquals(2,gauges.size)
                         for(gauge in gauges){val rect=android.graphics.Rect();assertTrue("Gauge visible on $label/$theme",gauge.getGlobalVisibleRect(rect));assertEquals(gauge.width,rect.width())}
                         assertTrue(all.filterIsInstance<TextView>().any{it.text.toString()=="R$ 49,04"})
+                        if(label!="compact"){
+                            val verdict=all.filterIsInstance<TextView>().first{it.text.toString()=="✓ BOA CORRIDA"}
+                            val rect=android.graphics.Rect();assertTrue("Verdict visible without scrolling on $label/$theme",verdict.getGlobalVisibleRect(rect));assertEquals(verdict.height,rect.height())
+                        }
                         assertFalse(all.filterIsInstance<TextView>().any{it.text.toString().contains("ASSINATURAS • EM BREVE")})
                     }
                     screen("cockpit-$label-$theme.png")

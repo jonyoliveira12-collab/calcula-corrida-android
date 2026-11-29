@@ -65,7 +65,7 @@ jobs:
             adb shell am instrument -w -r -e class br.com.calculacorrida.CockpitDashboardTest,br.com.calculacorrida.OfferDashboardTest,br.com.calculacorrida.UnifiedDesignTest br.com.calculacorrida.avaliacao051.test/androidx.test.runner.AndroidJUnitRunner | tee cockpit-instrumentation.txt
             adb exec-out run-as br.com.calculacorrida.avaliacao051 tar -cf - files/screenshots > cockpit-screenshots.tar
             grep -E '^OK \([0-9]+ tests?\)' cockpit-instrumentation.txt
-            '! grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed" cockpit-instrumentation.txt'
+            if grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed" cockpit-instrumentation.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

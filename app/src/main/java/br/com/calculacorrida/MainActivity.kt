@@ -171,6 +171,10 @@ class MainActivity : Activity() {
             insets
         }
         setContentView(root)
+        androidx.core.view.WindowInsetsControllerCompat(window,root).apply{
+            isAppearanceLightStatusBars=colors.light
+            isAppearanceLightNavigationBars=colors.light
+        }
         AppUpdates.check(this)
         if(android.os.Build.VERSION.SDK_INT>=33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED &&
@@ -246,15 +250,19 @@ class MainActivity : Activity() {
         val today=records.filter{it.optLong("timestamp")>=dayStart}
         val gauges=card().apply { setPadding(dp(8),dp(8),dp(8),dp(4)); background=rounded(panel,22,border) }
         val gaugeRow=horizontal()
-        gaugeRow.addView(CockpitGaugeView(this,"R$/km",amount("perKm"),prefs.getFloat("min_per_km",1.8f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 150),1f))
-        gaugeRow.addView(CockpitGaugeView(this,"R$/hora",amount("perHour"),prefs.getFloat("good_per_hour",60f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 150),1f))
+        gaugeRow.addView(CockpitGaugeView(this,"R$/km",amount("perKm"),prefs.getFloat("min_per_km",1.8f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
+        gaugeRow.addView(CockpitGaugeView(this,"R$/hora",amount("perHour"),prefs.getFloat("good_per_hour",60f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
         gauges.addView(gaugeRow)
         val goal=card().apply {setPadding(dp(12),dp(10),dp(12),dp(8))}
         val goalRow=horizontal()
         goalRow.addView(metric("META POR HORA",money(prefs.getFloat("min_per_hour",50f))),weight())
         goalRow.addView(metric("OFERTAS HOJE",today.size.toString()),weight())
+        goalRow.addView(label("AJUSTAR LIMITES",10f,gold,true).apply{
+            gravity=Gravity.CENTER;maxLines=2;minHeight=dp(48);setPadding(dp(6),dp(4),dp(6),dp(4))
+            background=rounded(bgInput,12,border);isClickable=true;isFocusable=true;contentDescription="Ajustar metas e limites"
+            setOnClickListener{showTab("Semáforo")}
+        },LinearLayout.LayoutParams(dp(84),dp(48)))
         goal.addView(goalRow)
-        goal.addView(action("AJUSTAR LIMITES  ›",false){showTab("Semáforo")})
         if(!wide){content.addView(gauges,margin(0,10));content.addView(goal,margin(0,8))}
         val enabledServices=Settings.Secure.getString(contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
         if(ReaderVersions.hasOtherEnabledService(enabledServices,packageName)) {
@@ -383,11 +391,11 @@ class MainActivity : Activity() {
         val rail=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;background=rounded(panel,20,border);setPadding(dp(7),dp(8),dp(7),dp(8))}
         for((app,color) in listOf("Todos" to Color.rgb(33,33,35),"Uber" to Color.BLACK,"99" to Color.rgb(255,214,32),"inDrive" to Color.rgb(151,234,18),"iFood" to Color.rgb(231,27,49))) {
             rail.addView(label(app,if(app=="Todos")12f else 14f,if(app=="99" || app=="inDrive")Color.BLACK else Color.WHITE,true).apply {
-                gravity=Gravity.CENTER;minHeight=dp(46)
+                gravity=Gravity.CENTER;minHeight=dp(48);maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP)
                 background=rounded(color,14,if(selectedOfferApp==app || (app=="Todos" && selectedOfferApp==null))gold else border)
                 isClickable=true;isFocusable=true;contentDescription="Mostrar ofertas: $app"
                 setOnClickListener{selectedOfferApp=if(app=="Todos")null else app;showTab("Início")}
-            },LinearLayout.LayoutParams(0,dp(44),1f).apply{leftMargin=dp(3);rightMargin=dp(3)})
+            },LinearLayout.LayoutParams(0,dp(48),1f).apply{leftMargin=dp(3);rightMargin=dp(3)})
         }
         content.addView(rail,margin(0,10))
         if(wide){
