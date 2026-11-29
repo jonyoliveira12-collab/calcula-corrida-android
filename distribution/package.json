@@ -1,0 +1,15 @@
+{
+  "manifest": {
+    "channel": "stable",
+    "packageName": "br.com.calculacorrida",
+    "versionCode": 32,
+    "versionName": "0.9.3",
+    "certificateSha256": "d83716fc3266eed7046de4cfc5c30f87dfce4e47387d0e53f223fa3dfb83a9b7",
+    "sha256": "58935af3447abf7d84664e09c622ca73a92b6ad6775ab0a5866bcc0bc76fafc3",
+    "apkUrl": "https://github.com/jonyoliveira12-collab/calcula-corrida-android/releases/download/preview-0.9.3/JHONDRIVER-0.9.3.apk"
+  },
+  "zipSha256": "c194ebe986be6acaa032f9e83bac7905c1363efae870703672af66d6ee77fbd2",
+  "partCount": 102,
+  "chunkBytes": 524288,
+  "sourceCommit": "bd7cd9c568fd6f73c2872fdd4b271d0c109847e5"
+}
