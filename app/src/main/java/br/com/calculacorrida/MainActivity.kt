@@ -111,9 +111,10 @@ class MainActivity : Activity() {
             setPadding(dp(10), 0, 0, 0)
             addView(label("JHONDRIVER", if(resources.configuration.screenWidthDp>=600)26f else 22f, white, true).apply {
                 typeface=Typeface.create("sans-serif-condensed",Typeface.BOLD_ITALIC)
+                maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(14,if(resources.configuration.screenWidthDp>=600)26 else 22,1,android.util.TypedValue.COMPLEX_UNIT_SP)
                 text=android.text.SpannableString("JHONDRIVER").apply{setSpan(android.text.style.ForegroundColorSpan(brandGold),0,4,0)}
             })
-            addView(label("INTELIGÊNCIA PARA CADA PERCURSO", 9f, brandGold, true))
+            addView(label("INTELIGÊNCIA PARA CADA PERCURSO", 9f, brandGold, true).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
             addView(label("Versão ${packageManager.getPackageInfo(packageName,0).versionName}", 9f, brandGold, false))
         }
         brandRow.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -251,7 +252,7 @@ class MainActivity : Activity() {
         val gauges=card().apply { setPadding(dp(8),dp(8),dp(8),dp(4)); background=rounded(panel,22,border) }
         val gaugeRow=horizontal()
         gaugeRow.addView(CockpitGaugeView(this,"R$/km",amount("perKm"),prefs.getFloat("min_per_km",1.8f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
-        gaugeRow.addView(CockpitGaugeView(this,"R$/hora",amount("perHour"),prefs.getFloat("good_per_hour",60f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
+        gaugeRow.addView(CockpitGaugeView(this,"R$/hora",amount("perHour"),prefs.getFloat("min_per_hour",50f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
         gauges.addView(gaugeRow)
         val goal=card().apply {setPadding(dp(12),dp(10),dp(12),dp(8))}
         val goalRow=horizontal()

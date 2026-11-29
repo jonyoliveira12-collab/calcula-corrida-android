@@ -38,6 +38,8 @@ class CockpitDashboardTest {
                     AppAppearance.setTheme(context,theme);SessionManager(context).saveUser("cockpit@teste.invalid","synthetic-token",null);launch()
                     inst.runOnMainSync {
                         val all=views(activity!!.window.decorView);val gauges=all.filterIsInstance<CockpitGaugeView>();assertEquals(2,gauges.size)
+                        val version=all.filterIsInstance<TextView>().first{it.text.toString().startsWith("Versão ")}
+                        val versionRect=android.graphics.Rect();assertTrue("Version visible on $label/$theme",version.getGlobalVisibleRect(versionRect));assertEquals(version.height,versionRect.height())
                         for(gauge in gauges){val rect=android.graphics.Rect();assertTrue("Gauge visible on $label/$theme",gauge.getGlobalVisibleRect(rect));assertEquals(gauge.width,rect.width())}
                         assertTrue(all.filterIsInstance<TextView>().any{it.text.toString()=="R$ 49,04"})
                         if(label!="compact"){
