@@ -1,0 +1,1 @@
+Suporte direto pelo WhatsApp. Parar e salvar a câmera na JD sem abrir o aplicativo. Aba Amigos no PX com busca, convite por código, aceite e conversa privada. Padrões das fotos aplicados a novas instalações; preferências existentes preservadas. Metas e limites do semáforo agora são independentes.
