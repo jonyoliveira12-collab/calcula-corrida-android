@@ -1,0 +1,1 @@
+Iniciar gravação pela JD com preparação automática e retorno ao aplicativo anterior. Gravação com a tela apagada, mantendo notificação e limites de15min/500MB. Parar e salvar pela JD continua direto. Cores de Uber,99,inDrive e iFood restauradas. Vídeo sem áudio e salvo no aparelho.
