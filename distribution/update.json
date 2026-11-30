@@ -1,0 +1,9 @@
+{
+  "channel": "stable",
+  "packageName": "br.com.calculacorrida",
+  "versionCode": 33,
+  "versionName": "0.9.4",
+  "certificateSha256": "d83716fc3266eed7046de4cfc5c30f87dfce4e47387d0e53f223fa3dfb83a9b7",
+  "sha256": "6c4194bccc0b58600e5d36b5a39ed8afd8e30ffde6f3a217f2bd34e92c4f0e5c",
+  "apkUrl": "https://github.com/jonyoliveira12-collab/calcula-corrida-android/releases/download/preview-0.9.4/JHONDRIVER-0.9.4.apk"
+}
