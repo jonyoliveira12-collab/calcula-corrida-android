@@ -30,9 +30,12 @@ class PxFriendsTest {
         fun main(run:()->Unit)=inst.runOnMainSync{run()}
         fun views(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap{views(v.getChildAt(it))}else emptyList()
         fun find(label:String):TextView?=activity?.let{views(it.window.decorView).filterIsInstance<TextView>().firstOrNull{v->v.text.toString()==label}}
-        fun waitFor(run:()->Boolean){val until=System.currentTimeMillis()+15000;while(!run()&&System.currentTimeMillis()<until)Thread.sleep(100);assertTrue(run())}
+        fun waitFor(label:String="state",run:()->Boolean){val until=System.currentTimeMillis()+15000;while(!run()&&System.currentTimeMillis()<until)Thread.sleep(100);assertTrue(label,run())}
         fun click(label:String){waitFor{var yes=false;main{yes=find(label)!=null};yes};main{find(label)!!.performClick()};inst.waitForIdleSync()}
         fun shell(cmd:String)=ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(cmd)).use{it.readBytes()}
+        val ui=inst.uiAutomation
+        val originalInfo=ui.serviceInfo
+        ui.serviceInfo=ui.serviceInfo.apply{flags=flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS}
         try {
             FriendsDependencies.gateway={_,_->object:FriendsGateway{override fun call(action:String,data:JSONObject):JSONObject {
                 when(action){"request"->{assertEquals("ABCDEF123456",data.getString("code"));invited.incrementAndGet()};"respond"->{assertEquals(maria,data.getString("peer"));assertTrue(data.getBoolean("accept"));acceptedMaria.set(true);accepted.incrementAndGet()};"snapshot"->snapshots.incrementAndGet();else->error("Unexpected friend action")}
@@ -53,23 +56,33 @@ class PxFriendsTest {
             activity=inst.startActivitySync(Intent(context,PxActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));inst.waitForIdleSync()
             waitFor{snapshots.get()>0};click("Amigos");waitFor{snapshots.get()>=2};Thread.sleep(200)
             click("+ Adicionar amigo")
-            val ui=inst.uiAutomation;fun node(label:String)=ui.rootInActiveWindow?.findAccessibilityNodeInfosByText(label)?.firstOrNull()
-            waitFor{node("Código do amigo")!=null}
-            val input=node("Código do amigo")!!;val args=android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"ABCDEF123456")}
+            fun dialogRoot()=ui.windows.mapNotNull{it.root}.firstOrNull{it.findAccessibilityNodeInfosByText("Adicionar amigo ao PX").isNotEmpty()}
+            fun editable(node:android.view.accessibility.AccessibilityNodeInfo?):android.view.accessibility.AccessibilityNodeInfo? {
+                if(node==null)return null
+                if(node.isEditable&&node.isVisibleToUser)return node
+                for(i in 0 until node.childCount)editable(node.getChild(i))?.let{return it}
+                return null
+            }
+            waitFor("Add-friend dialog is visible"){dialogRoot()!=null}
+            waitFor("Code field is editable"){editable(dialogRoot())!=null}
+            val input=editable(dialogRoot())!!;val args=android.os.Bundle().apply{putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"ABCDEF123456")}
             assertTrue(input.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT,args))
-            node("Enviar convite")!!.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
-            waitFor{invited.get()==1};waitFor{var yes=false;main{yes=find("Aceitar")!=null};yes};Thread.sleep(200)
+            val send=dialogRoot()!!.findAccessibilityNodeInfosByViewId("android:id/button1").firstOrNull()
+                ?:dialogRoot()!!.findAccessibilityNodeInfosByText("Enviar convite").first()
+            assertTrue(send.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+            waitFor("Invite is submitted"){invited.get()==1};waitFor{var yes=false;main{yes=find("Aceitar")!=null};yes};Thread.sleep(200)
             click("Aceitar");waitFor{accepted.get()==1};waitFor{var gone=false;main{gone=find("Aceitar")==null};gone}
             main{val search=views(activity!!.window.decorView).filterIsInstance<EditText>().first{it.hint=="Buscar amigo pelo nome"};search.setText("Dou")}
             main{assertNotNull(find("Douglas"));assertNull(find("Maria"))}
             DashboardCapture.save(activity!!,java.io.File(context.filesDir,"screenshots/px-friends.png"))
             click("Conversar no PX");waitFor{privateCalls.get()==1&&PxService.status.value.connected}
             waitFor{var ready=false;main{ready=find("Canal atual")!=null};ready}
-            PxService.press();waitFor{PxService.status.value.talking&&publishing.get()}
+            main{PxService.press()};waitFor{PxService.status.value.talking&&publishing.get()}
             click("Amigos");waitFor{!PxService.status.value.talking&&!publishing.get()}
             assertTrue("Friends management keeps listening without leaving the microphone on",PxService.status.value.connected)
         } finally {
             context.stopService(Intent(context,PxService::class.java));main{activity?.finish()};Thread.sleep(200)
+            ui.serviceInfo=originalInfo
             FriendsDependencies.gateway=oldFriends;PxDependencies.gateway=oldPx;PxVoiceDependencies.create=oldVoice
             val edit=session.edit().clear();backup.forEach{(k,v)->when(v){is String->edit.putString(k,v);is Boolean->edit.putBoolean(k,v);is Long->edit.putLong(k,v);is Int->edit.putInt(k,v)}};edit.commit()
         }
