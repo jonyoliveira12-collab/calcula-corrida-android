@@ -53,7 +53,10 @@ object OfferTextParser {
             !Regex("""^(?:/\s*|por\s+)(?:km|h(?:ora)?s?|min)\b""", RegexOption.IGNORE_CASE).containsMatchIn(after) &&
                 !Regex("""(?:\+|b[oô]nus\s*[:+]?|adicional\s*[:+]?)$""", RegexOption.IGNORE_CASE).containsMatchIn(before)
         }.mapNotNull { match ->
-            val value = toNumber(match.groupValues[1])
+            val raw=match.groupValues[1]
+            // Currency-only grouping: R$1.000 means one thousand, while route 7.0 km stays decimal.
+            val grouped=Regex("""[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?""").matches(raw)
+            val value = toNumber(if(grouped)raw.replace(".","") else raw)
             if (value != null && value.isFinite() && value > 0) match to value else null
         }.toList()
 
@@ -136,14 +139,37 @@ object OfferTextParser {
             minutes to distance
         } else null
 
-        val estimatedSummary = estimatedSummaryRegex.find(text)
+        val estimatedSummaries = estimatedSummaryRegex.findAll(text).toList()
+        if(estimatedSummaries.size>1)return null
+        val estimatedSummary = estimatedSummaries.singleOrNull()
         // A header total may lose its bullet in OCR. When two detailed legs
         // exist, retain the separate header so mismatched digits cannot inflate earnings.
         val detailedRows=legRegex.findAll(text).toList()
         val plainHeaderTotal=if(detailedRows.size==2)compactSummaryRegex.findAll(text)
             .filter{candidate->detailedRows.none{candidate.range.first in it.range}}.singleOrNull() else null
         val compactCategory=DriverPackages.name(sourcePackage.orEmpty())=="UBER" && compactCategoryRegex.containsMatchIn(text)
-        val summaryMatch = estimatedSummary ?: summaryRegex.find(text) ?: plainHeaderTotal ?: if(compactCategory && minuteRegex.findAll(text).count()==1 && distanceRegex.findAll(text).count()==1)compactSummaryRegex.find(text) else null
+        val separatedRows=summaryRegex.findAll(text).toList()
+        val bareRows=Regex("""([0-9]+(?:[,.][0-9]+)?)\s*min(?:uto)?s?\s*[·•]?\s*([0-9]+(?:[,.][0-9]+)?)\s*(?:km|m)\b""",RegexOption.IGNORE_CASE).findAll(text).toList()
+        val bareLegs=bareRows.size==2 && detailedRows.isEmpty() && estimatedSummary==null &&
+            bareRows.none { explicitTotalPrefixRegex.containsMatchIn(text.substring(0,it.range.first).takeLast(64)) }
+        // Uber compact Moto/Envios cards already use a bare bullet row as their total.
+        // An extra unlabelled row is ambiguous, not proof of two separate legs.
+        if(compactCategory && bareLegs && separatedRows.isNotEmpty())return null
+        if(separatedRows.size>1 && !bareLegs && estimatedSummary==null)return null
+        if(estimatedSummary!=null) {
+            val totalTime=toNumber(estimatedSummary.groupValues[1]) ?: return null
+            val totalDistance=toNumber(estimatedSummary.groupValues[2]) ?: return null
+            for(row in bareRows.filter{it.range.first!=estimatedSummary.range.first}) {
+                if(explicitTotalPrefixRegex.containsMatchIn(text.substring(0,row.range.first).takeLast(64)))return null
+                // Another partial row must fit inside the explicitly estimated total.
+                val time=toNumber(row.groupValues[1]) ?: return null
+                val unit=distanceRegex.find(row.value)?.groupValues?.get(2) ?: return null
+                val distance=km(row.groupValues[2],unit) ?: return null
+                if(time>totalTime || distance>totalDistance)return null
+            }
+        }
+        if(detailedRows.size>2)return null
+        val summaryMatch = estimatedSummary ?: (if(bareLegs)null else separatedRows.singleOrNull()) ?: plainHeaderTotal ?: if(compactCategory && minuteRegex.findAll(text).count()==1 && distanceRegex.findAll(text).count()==1)compactSummaryRegex.find(text) else null
         val displayedSummary = summaryMatch?.let {
             val mins = toNumber(it.groupValues[1])
             var dist = toNumber(it.groupValues[2])
