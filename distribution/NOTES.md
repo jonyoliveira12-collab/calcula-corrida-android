@@ -1,0 +1,1 @@
+Interface renovada da câmera de segurança e tela inicial, com superfícies em grafite, detalhes dourados, controles destacados e biblioteca de vídeos organizada. Layout adaptado para celular e tablet e temas claro/escuro. A tela inicial ganhou acesso direto à câmera. Gravação e cálculos continuam com o mesmo funcionamento da versão anterior.
