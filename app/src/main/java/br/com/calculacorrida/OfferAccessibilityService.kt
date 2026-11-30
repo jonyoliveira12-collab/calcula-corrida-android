@@ -181,8 +181,10 @@ class OfferAccessibilityService : AccessibilityService() {
         }
         bubble?.apply {
             val label=if(SafetyCameraService.recording) "JD ●" else "JD"
-            val description=if(readingEnabled())"JHONDRIVER JD ativo em segundo plano" else "JHONDRIVER JD pausado"
-            if(text.toString()!=label)text=label
+            val description=if(SafetyCameraService.recording) "JHONDRIVER JD. Câmera gravando. Toque para parar e salvar." else if(readingEnabled())"JHONDRIVER JD ativo em segundo plano" else "JHONDRIVER JD pausado"
+            if(text.toString()!=label)text=if(SafetyCameraService.recording) android.text.SpannableString(label).apply {
+                setSpan(android.text.style.ForegroundColorSpan(Color.RED),3,4,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            } else label
             if(contentDescription?.toString()!=description)contentDescription=description
         }
         if (bubbleOwner !in visible) bubbleOwner = visible.firstOrNull()
