@@ -26,7 +26,7 @@ class SafetyCameraTest {
         val before=folder.listFiles().orEmpty().map { it.name }.toSet()
         var activity:Activity?=null
         fun views(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-        fun waitUntil(condition:()->Boolean) { val end=System.currentTimeMillis()+15000; while(!condition() && System.currentTimeMillis()<end) Thread.sleep(100); assertTrue(condition()) }
+        fun waitUntil(condition:()->Boolean) { val end=System.currentTimeMillis()+15000; while(!condition() && System.currentTimeMillis()<end) Thread.sleep(100); assertTrue("Camera failure: "+SafetyCameraService.failureReason,condition()) }
         try {
             assertFalse(SafetyCameraService.recording)
             activity=inst.startActivitySync(Intent(context,SafetyCameraActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

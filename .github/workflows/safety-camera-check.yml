@@ -58,11 +58,15 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_4
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated -camera-back none
           disable-animations: true
           script: |
             adb install -r outputs/apk/debug/app-debug.apk
             adb install -r outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am instrument -w -r -e class br.com.calculacorrida.SafetyCameraTest,br.com.calculacorrida.CockpitDashboardTest,br.com.calculacorrida.OfferDashboardTest,br.com.calculacorrida.UnifiedDesignTest br.com.calculacorrida.avaliacao051.test/androidx.test.runner.AndroidJUnitRunner | tee cockpit-instrumentation.txt
+            adb logcat -d -s JDSafetyCamera:E CameraService:E MediaRecorder:E > safety-camera-log.txt
+            cat safety-camera-log.txt
             adb exec-out run-as br.com.calculacorrida.avaliacao051 tar -cf - files/screenshots > cockpit-screenshots.tar
             grep -E '^OK \([0-9]+ tests?\)' cockpit-instrumentation.txt
             if grep -E "FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed" cockpit-instrumentation.txt; then exit 1; fi
@@ -73,3 +77,4 @@ jobs:
           path: |
             cockpit-instrumentation.txt
             cockpit-screenshots.tar
+            safety-camera-log.txt

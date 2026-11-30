@@ -11,7 +11,10 @@ import java.io.File
 
 /** No audio source, network upload, boot receiver or automatic restart. */
 class SafetyCameraService : Service() {
-    companion object { @Volatile var recording=false; private set }
+    companion object { @Volatile var recording=false; private set
+        @Volatile internal var failureReason=""; private set
+    }
+    private var phase="starting"
     private val handler=Handler(Looper.getMainLooper())
     private var camera:CameraDevice?=null
     private var session:CameraCaptureSession?=null
@@ -24,6 +27,7 @@ class SafetyCameraService : Service() {
         if(intent?.action=="stop") { stopSelf(); return START_NOT_STICKY }
         if(recorder!=null) return START_NOT_STICKY
         try {
+            failureReason=""
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("safety_camera","Câmera de segurança",NotificationManager.IMPORTANCE_LOW))
             val stop=PendingIntent.getService(this,0,Intent(this,SafetyCameraService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
@@ -33,12 +37,14 @@ class SafetyCameraService : Service() {
                 .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null,"Parar e salvar",stop).build()).build()
             if(Build.VERSION.SDK_INT>=29) startForeground(741,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) else startForeground(741,notification)
             openCamera()
-        } catch (_: Exception) { fail() }
+        } catch (error: Exception) { fail(error) }
         return START_NOT_STICKY
     }
     @Suppress("MissingPermission", "DEPRECATION")
     private fun openCamera() {
+        phase="free storage"
         check(android.os.StatFs(filesDir.absolutePath).availableBytes > 550L*1024*1024) { "Insufficient storage" }
+        phase="front camera selection"
         val manager=getSystemService(CameraManager::class.java)
         val id=manager.cameraIdList.firstOrNull { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING)==CameraCharacteristics.LENS_FACING_FRONT }
             ?: throw IllegalStateException("No front camera")
@@ -61,11 +67,14 @@ class SafetyCameraService : Service() {
         r.setMaxFileSize(500L*1024*1024)
         r.setOnInfoListener { _,what,_ -> if(what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED || what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) stopSelf() }
         r.setOnErrorListener { _,_,_ -> fail() }
+        phase="recorder preparation"
         r.prepare()
+        phase="camera opening"
         manager.openCamera(id,object:CameraDevice.StateCallback() {
             override fun onOpened(device:CameraDevice) {
                 if(closing) { device.close(); return }
                 camera=device
+                phase="capture session"
                 try { device.createCaptureSession(listOf(r.surface),object:CameraCaptureSession.StateCallback() {
                     override fun onConfigured(s:CameraCaptureSession) {
                         if(closing) { s.close(); return }
@@ -73,18 +82,21 @@ class SafetyCameraService : Service() {
                         try {
                             val request=device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(r.surface) }.build()
                             s.setRepeatingRequest(request,null,handler)
+                            phase="recorder start"
                             r.start(); started=true; recording=true
-                        } catch (_:Exception) { fail() }
+                        } catch (error:Exception) { fail(error) }
                     }
                     override fun onConfigureFailed(s:CameraCaptureSession) { fail() }
-                },handler) } catch (_:Exception) { fail() }
+                },handler) } catch (error:Exception) { fail(error) }
             }
             override fun onDisconnected(device:CameraDevice) { device.close(); fail() }
             override fun onError(device:CameraDevice,error:Int) { device.close(); fail() }
         },handler)
     }
-    private fun fail() {
+    private fun fail(error:Throwable?=null) {
         if(closing) return
+        failureReason=phase+": "+(error?.javaClass?.simpleName?:"camera callback interrupted")
+        android.util.Log.e("JDSafetyCamera",failureReason)
         Toast.makeText(this,"A câmera foi interrompida ou está indisponível. Confira os vídeos salvos antes de iniciar novamente.",Toast.LENGTH_LONG).show()
         stopSelf()
     }
