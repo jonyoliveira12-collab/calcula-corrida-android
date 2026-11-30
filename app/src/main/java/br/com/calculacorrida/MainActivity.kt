@@ -251,12 +251,12 @@ class MainActivity : Activity() {
         val today=records.filter{it.optLong("timestamp")>=dayStart}
         val gauges=card().apply { setPadding(dp(8),dp(8),dp(8),dp(4)); background=DriverPremium.surface(this@MainActivity) }
         val gaugeRow=horizontal()
-        gaugeRow.addView(CockpitGaugeView(this,"R$/km",amount("perKm"),prefs.getFloat("min_per_km",1.8f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
-        gaugeRow.addView(CockpitGaugeView(this,"R$/hora",amount("perHour"),prefs.getFloat("min_per_hour",50f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
+        gaugeRow.addView(CockpitGaugeView(this,"R$/km",amount("perKm"),prefs.getFloat("min_per_km",1.65f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
+        gaugeRow.addView(CockpitGaugeView(this,"R$/hora",amount("perHour"),prefs.getFloat("min_per_hour",45f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
         gauges.addView(gaugeRow)
         val goal=card().apply {setPadding(dp(12),dp(10),dp(12),dp(8))}
         val goalRow=horizontal()
-        goalRow.addView(metric("META POR HORA",money(prefs.getFloat("min_per_hour",50f))),weight())
+        goalRow.addView(metric("META POR HORA",money(prefs.getFloat("min_per_hour",45f))),weight())
         goalRow.addView(metric("OFERTAS HOJE",today.size.toString()).apply{setPadding(dp(10),0,0,0)},weight())
         goalRow.addView(label("AJUSTAR LIMITES",10f,gold,true).apply{
             gravity=Gravity.CENTER;maxLines=2;minHeight=dp(48);setPadding(dp(6),dp(4),dp(6),dp(4))
@@ -382,7 +382,7 @@ class MainActivity : Activity() {
 
         val filters = card()
         filters.addView(label("FILTRO DE GANHO", 15f, gold, true, 0, 8))
-        for((title,value)in listOf("Mínimo por km" to prefs.getFloat("min_per_km",1.8f),"Mínimo por hora" to prefs.getFloat("good_per_hour",60f))) {
+        for((title,value)in listOf("Mínimo por km" to prefs.getFloat("min_per_km",1.65f),"Mínimo por hora" to prefs.getFloat("min_per_hour",45f))) {
             val row=horizontal().apply{setPadding(0,dp(4),0,dp(4))}
             row.addView(label(title,12f,muted,false),weight())
             row.addView(label(money(value),18f,gold,true))
@@ -623,8 +623,8 @@ class MainActivity : Activity() {
             box.addView(head)
 
             fun format(v: Float): String = suffix + String.format(java.util.Locale("pt", "BR"), "%.2f", v)
-            val low = (prefs.getFloat(lowKey, lowDefault) * scale).toInt().coerceIn(0, 10000)
-            val high = (prefs.getFloat(highKey, highDefault) * scale).toInt().coerceIn(0, 10000)
+            val low = (DriverDefaults.value(prefs,lowKey,lowDefault) * scale).toInt().coerceIn(0, 10000)
+            val high = (DriverDefaults.value(prefs,highKey,highDefault) * scale).toInt().coerceIn(0, 10000)
             var highSeekValue = high.toFloat() / scale
             val lowText = label("● Ruim até " + format(low.toFloat() / scale), 11f, red, true, 6, 0)
             val lowSeek = SeekBar(this).apply {
@@ -671,9 +671,9 @@ class MainActivity : Activity() {
             content.addView(box, margin(0, 7))
         }
 
-        rangeControl("Ganho por Km", "bad_per_km", "min_per_km", 1.50f, 1.80f, 100, "R$ ")
-        rangeControl("Ganho por Hora", "min_per_hour", "good_per_hour", 50f, 60f, 1, "R$ ")
-        rangeControl("Nota do Passageiro", "min_rating", "good_rating", 4.80f, 4.90f, 100, "★ ")
+        rangeControl("Ganho por Km", "bad_per_km", "good_per_km", 1.10f, 1.54f, 100, "R$ ")
+        rangeControl("Ganho por Hora", "bad_per_hour", "good_per_hour", 30f, 44f, 1, "R$ ")
+        rangeControl("Nota do Passageiro", "min_rating", "good_rating", 4.60f, 4.65f, 100, "★ ")
 
         val minimums = card()
         minimums.addView(label("GANHOS MÍNIMOS", 11f, gold, true))
@@ -695,7 +695,7 @@ class MainActivity : Activity() {
             row.setPadding(0, dp(8), 0, dp(8))
             minimums.addView(row)
         }
-        editMinimum("Valor mínimo da viagem", "min_fare", 10f)
+        editMinimum("Valor mínimo da viagem", "min_fare", 0f)
         editMinimum("Lucro líquido mínimo", "min_profit", 0f)
         content.addView(minimums, margin(0, 7))
         content.addView(action("VOLTAR AO INÍCIO", false) { showTab("Início") })
@@ -914,9 +914,9 @@ class MainActivity : Activity() {
             row.setPadding(0, dp(9), 0, dp(9))
             limits.addView(row)
         }
-        editableGoal("R$/km mínimo", "min_per_km", 1.8f)
-        editableGoal("R$/hora mínimo", "min_per_hour", 50f)
-        editableGoal("Custo estimado por km", "cost_per_km", 0.65f)
+        editableGoal("R$/km mínimo", "min_per_km", 1.65f)
+        editableGoal("R$/hora mínimo", "min_per_hour", 45f)
+        editableGoal("Custo estimado por km", "cost_per_km", 1.50f)
 
         limits.addView(label("OPÇÕES DA TAG", 11f, gold, true, 14, 0))
 
@@ -984,7 +984,8 @@ class MainActivity : Activity() {
         val support = card()
         support.addView(label("AJUDA E SUPORTE",18f,gold,true))
         support.addView(label("Escolha o motivo para falar com o suporte.",13f,muted,false,3,5))
-        support.addView(action("ABRIR AJUDA E SUPORTE  ›",true) {startActivity(Intent(this,HelpSupportActivity::class.java))})
+        support.addView(action("SUPORTE NO WHATSAPP  ›",true){SupportContact.open(this,"Ajuda com o aplicativo")})
+        support.addView(action("ABRIR AJUDA E SUPORTE  ›",false) {startActivity(Intent(this,HelpSupportActivity::class.java))})
         content.addView(support,margin(0,14))
 
         // Logout

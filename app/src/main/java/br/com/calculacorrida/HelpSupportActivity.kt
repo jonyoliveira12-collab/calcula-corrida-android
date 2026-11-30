@@ -36,7 +36,7 @@ class HelpSupportActivity:Activity() {
                 .putExtra(Intent.EXTRA_TEXT,"Assunto: ${topic.selectedItem}\nVersão: $version\n\nDescreva o que aconteceu:\n")
             runCatching{startActivity(intent)}.onFailure{Toast.makeText(this,"E-mail: gbrigante71@gmail.com",Toast.LENGTH_LONG).show()}
         })
-        contact.addView(action("Ligar: (41) 99597-6826"){runCatching{startActivity(Intent(Intent.ACTION_DIAL,Uri.parse("tel:+5541995976826")))}.onFailure{Toast.makeText(this,"Telefone: (41) 99597-6826",Toast.LENGTH_LONG).show()}})
+        contact.addView(action("Falar com o suporte no WhatsApp"){SupportContact.open(this,topic.selectedItem.toString())})
         page.addView(contact)
         fun info(title:String,body:String,extra:(LinearLayout)->Unit={}) {
             page.addView(card().apply{addView(label(title,19f).apply{typeface=Typeface.DEFAULT_BOLD});addView(label(body));extra(this)})

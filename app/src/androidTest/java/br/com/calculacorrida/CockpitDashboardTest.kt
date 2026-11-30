@@ -47,7 +47,7 @@ class CockpitDashboardTest {
                             val rect=android.graphics.Rect();assertTrue("Verdict visible without scrolling on $label/$theme",verdict.getGlobalVisibleRect(rect));assertEquals(verdict.height,rect.height())
                         }
                         assertFalse(all.filterIsInstance<TextView>().any{it.text.toString().contains("ASSINATURAS • EM BREVE")})
-                        val target=all.filterIsInstance<TextView>().first{it.text.toString()=="R$ 50,00"};val count=all.filterIsInstance<TextView>().first{it.text.toString()=="2"}
+                        val target=all.filterIsInstance<TextView>().first{it.text.toString()=="R$ 45,00"};val count=all.filterIsInstance<TextView>().first{it.text.toString()=="2"}
                         val targetRect=android.graphics.Rect();val countRect=android.graphics.Rect();assertTrue(target.getGlobalVisibleRect(targetRect));assertTrue(count.getGlobalVisibleRect(countRect));assertTrue("Summary numbers must remain separated on $label/$theme",targetRect.right<countRect.left)
                         assertTrue("Target amount fits its column",target.paint.measureText(target.text.toString())<=target.width-target.paddingLeft-target.paddingRight+1)
                     }
