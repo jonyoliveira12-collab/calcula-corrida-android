@@ -152,6 +152,9 @@ object OfferTextParser {
         val bareRows=Regex("""([0-9]+(?:[,.][0-9]+)?)\s*min(?:uto)?s?\s*[·•]?\s*([0-9]+(?:[,.][0-9]+)?)\s*(?:km|m)\b""",RegexOption.IGNORE_CASE).findAll(text).toList()
         val bareLegs=bareRows.size==2 && detailedRows.isEmpty() && estimatedSummary==null &&
             bareRows.none { explicitTotalPrefixRegex.containsMatchIn(text.substring(0,it.range.first).takeLast(64)) }
+        // Uber compact Moto/Envios cards already use a bare bullet row as their total.
+        // An extra unlabelled row is ambiguous, not proof of two separate legs.
+        if(compactCategory && bareLegs && separatedRows.isNotEmpty())return null
         if(separatedRows.size>1 && !bareLegs && estimatedSummary==null)return null
         if(estimatedSummary!=null) {
             val totalTime=toNumber(estimatedSummary.groupValues[1]) ?: return null
