@@ -248,7 +248,7 @@ class OfferAccessibilityService : AccessibilityService() {
         val cameraRecording=SafetyCameraService.recording
         val dialog=android.app.AlertDialog.Builder(this)
             .setTitle("JHONDRIVER JD")
-            .setItems(arrayOf(if(paused)"Retomar leitura" else "Pausar leitura", "Abrir JHONDRIVER", "Desligar para usar banco", if(cameraRecording) "Câmera • Gravando — parar e salvar" else "Câmera de segurança")) { _, which ->
+            .setItems(arrayOf(if(paused)"Retomar leitura" else "Pausar leitura", "Abrir JHONDRIVER", "Desligar para usar banco", if(cameraRecording) "Câmera • Gravando — parar e salvar" else "Iniciar gravação pela JD")) { _, which ->
                 when(which) {
                     0 -> { prefs.edit().putBoolean("reader_paused",!paused).apply();hideAllOverlays();readerStatus(if(!paused)"Leitura pausada pelo usuário" else "Leitura retomada") }
                     1 -> packageManager.getLaunchIntentForPackage(packageName)?.let { it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(it) }

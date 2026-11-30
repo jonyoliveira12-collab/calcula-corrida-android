@@ -12,8 +12,10 @@ import java.io.File
 /** No audio source, network upload, boot receiver or automatic restart. */
 class SafetyCameraService : Service() {
     companion object { @Volatile var recording=false; private set
+        @Volatile internal var recordingStartedAt=0L; private set
         @Volatile internal var failureReason=""; private set
     }
+    private var wakeLock:PowerManager.WakeLock?=null
     private var phase="starting"
     private val handler=Handler(Looper.getMainLooper())
     private var camera:CameraDevice?=null
@@ -32,10 +34,15 @@ class SafetyCameraService : Service() {
             manager.createNotificationChannel(NotificationChannel("safety_camera","Câmera de segurança",NotificationManager.IMPORTANCE_LOW))
             val stop=PendingIntent.getService(this,0,Intent(this,SafetyCameraService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
             val open=PendingIntent.getActivity(this,0,Intent(this,SafetyCameraActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
-            val notification=Notification.Builder(this,"safety_camera").setSmallIcon(android.R.drawable.ic_menu_camera)
+            val builder=Notification.Builder(this,"safety_camera").setSmallIcon(android.R.drawable.ic_menu_camera)
                 .setContentTitle("JD • Câmera de segurança ativa").setContentText("Vídeo sem áudio. Toque em Parar para salvar.")
-                .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null,"Parar e salvar",stop).build()).build()
+                .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null,"Parar e salvar",stop).build())
+            if(Build.VERSION.SDK_INT>=31)builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            val notification=builder.build()
             if(Build.VERSION.SDK_INT>=29) startForeground(741,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) else startForeground(741,notification)
+            wakeLock=(getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"JHONDRIVER:SafetyCamera").apply{
+                setReferenceCounted(false);acquire(16*60*1000L)
+            }
             openCamera()
         } catch (error: Exception) { fail(error) }
         return START_NOT_STICKY
@@ -83,7 +90,7 @@ class SafetyCameraService : Service() {
                             val request=device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(r.surface) }.build()
                             s.setRepeatingRequest(request,null,handler)
                             phase="recorder start"
-                            r.start(); started=true; recording=true
+                            r.start(); recordingStartedAt=SystemClock.elapsedRealtime(); started=true; recording=true
                         } catch (error:Exception) { fail(error) }
                     }
                     override fun onConfigureFailed(s:CameraCaptureSession) { fail() }
@@ -101,7 +108,7 @@ class SafetyCameraService : Service() {
         stopSelf()
     }
     override fun onDestroy() {
-        closing=true; recording=false
+        closing=true; recording=false; recordingStartedAt=0L
         runCatching { session?.stopRepeating() }; runCatching { session?.close() }
         var valid=false
         if(started) valid=runCatching { recorder?.stop(); true }.getOrDefault(false)
@@ -109,6 +116,7 @@ class SafetyCameraService : Service() {
         val saved=file
         if(!valid) saved?.delete()
         else Toast.makeText(this,"Vídeo salvo no armazenamento privado do JD.",Toast.LENGTH_LONG).show()
+        runCatching{wakeLock?.let{if(it.isHeld)it.release()}};wakeLock=null
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }

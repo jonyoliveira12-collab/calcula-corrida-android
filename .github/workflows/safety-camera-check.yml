@@ -1,7 +1,7 @@
 name: Verify visible JD safety camera
 on:
   push:
-    branches: [feat/jd-support-defaults-px-friends]
+    branches: [feat/jd-camera-start-screen-off]
   workflow_dispatch:
 permissions:
   contents: read
