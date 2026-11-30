@@ -36,6 +36,12 @@ class VehicleCalculationReviewTest {
             assertEquals(4.75,result.perKm,.000001);assertEquals(57.0,result.perHour,.000001)
         }
     }
+    @Test fun currencyThousandsNeverBecomeASingleRealOrChangeRouteDecimals() {
+        for((price,value) in listOf("1.000" to 1000.0,"1.234,56" to 1234.56,"19.09" to 19.09,"19,09" to 19.09)) {
+            val offer=OfferTextParser.parse("R$ $price\n1 min (0.1 km)\n9 min (6.9 km)\nAceitar","com.ubercab.driver")!!
+            assertEquals(value,offer.fare,.000001);assertEquals(7.0,offer.pickupKm+offer.tripKm,.000001)
+        }
+    }
     @Test fun numericOverflowAndInvalidThresholdsCannotProduceVerdicts() {
         assertNull(TripCalculator.calculate(10.0,Double.MAX_VALUE,Double.MAX_VALUE,5.0))
         assertNull(TripCalculator.calculate(Double.MAX_VALUE,0.0,1.0,1.0))

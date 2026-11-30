@@ -53,7 +53,10 @@ object OfferTextParser {
             !Regex("""^(?:/\s*|por\s+)(?:km|h(?:ora)?s?|min)\b""", RegexOption.IGNORE_CASE).containsMatchIn(after) &&
                 !Regex("""(?:\+|b[oô]nus\s*[:+]?|adicional\s*[:+]?)$""", RegexOption.IGNORE_CASE).containsMatchIn(before)
         }.mapNotNull { match ->
-            val value = toNumber(match.groupValues[1])
+            val raw=match.groupValues[1]
+            // Currency-only grouping: R$1.000 means one thousand, while route 7.0 km stays decimal.
+            val grouped=Regex("""[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?""").matches(raw)
+            val value = toNumber(if(grouped)raw.replace(".","") else raw)
             if (value != null && value.isFinite() && value > 0) match to value else null
         }.toList()
 
