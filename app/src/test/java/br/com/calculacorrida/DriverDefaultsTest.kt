@@ -15,7 +15,7 @@ class DriverDefaultsTest {
         assertEquals("Vixe não dá",p["label_bad"]);assertEquals("Será?",p["label_review"]);assertEquals("Bora carai",p["label_good"])
     }
     @Test fun migrationRetainsExistingUserChoicesAndLegacyClassification() {
-        val existing=mapOf("min_per_km"to 2.4f,"min_per_hour"to 67f,"voice_enabled"to true,"label_good"to"Minha faixa","good_per_hour" to 88f)
+        val existing=mapOf("min_per_km" to 2.4f,"min_per_hour" to 67f,"voice_enabled" to true,"label_good" to "Minha faixa","good_per_hour" to 88f)
         val patch=DriverDefaults.missing(existing)
         assertFalse(patch.containsKey("min_per_km"));assertFalse(patch.containsKey("voice_enabled"));assertFalse(patch.containsKey("label_good"));assertFalse(patch.containsKey("good_per_hour"))
         assertEquals(2.4f,patch["good_per_km"]);assertEquals(67f,patch["bad_per_hour"])
