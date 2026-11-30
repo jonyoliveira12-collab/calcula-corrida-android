@@ -93,7 +93,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = rounded(panel,22,border)
+            background = DriverPremium.surface(this@MainActivity)
             gravity = Gravity.CENTER_VERTICAL
             elevation = dp(1).toFloat()
         }
@@ -110,11 +110,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, 0, 0)
             addView(label("JHONDRIVER", if(resources.configuration.screenWidthDp>=600)26f else 22f, white, true).apply {
-                typeface=Typeface.create("sans-serif-condensed",Typeface.BOLD_ITALIC)
+                typeface=Typeface.create("sans-serif",Typeface.BOLD)
                 maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(14,if(resources.configuration.screenWidthDp>=600)26 else 22,1,android.util.TypedValue.COMPLEX_UNIT_SP)
                 text=android.text.SpannableString("JHONDRIVER").apply{setSpan(android.text.style.ForegroundColorSpan(brandGold),0,4,0)}
             })
-            addView(label("INTELIGÊNCIA PARA CADA PERCURSO", 9f, brandGold, true).apply{maxLines=1;visibility=if(resources.configuration.screenWidthDp<360)View.GONE else View.VISIBLE;setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
+            addView(label("INTELIGÊNCIA EM CADA PERCURSO", 9f, brandGold, true).apply{maxLines=1;visibility=if(resources.configuration.screenWidthDp<360)View.GONE else View.VISIBLE;setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
             addView(label("Versão ${packageManager.getPackageInfo(packageName,0).versionName}", 9f, brandGold, false))
         }
         brandRow.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -249,7 +249,7 @@ class MainActivity : Activity() {
         val verdictColor = when(classification) {"GOOD"->green;"BAD"->red;"REVIEW"->amber;else->muted}
         val dayStart=java.util.Calendar.getInstance().apply{set(java.util.Calendar.HOUR_OF_DAY,0);set(java.util.Calendar.MINUTE,0);set(java.util.Calendar.SECOND,0);set(java.util.Calendar.MILLISECOND,0)}.timeInMillis
         val today=records.filter{it.optLong("timestamp")>=dayStart}
-        val gauges=card().apply { setPadding(dp(8),dp(8),dp(8),dp(4)); background=rounded(panel,22,border) }
+        val gauges=card().apply { setPadding(dp(8),dp(8),dp(8),dp(4)); background=DriverPremium.surface(this@MainActivity) }
         val gaugeRow=horizontal()
         gaugeRow.addView(CockpitGaugeView(this,"R$/km",amount("perKm"),prefs.getFloat("min_per_km",1.8f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
         gaugeRow.addView(CockpitGaugeView(this,"R$/hora",amount("perHour"),prefs.getFloat("min_per_hour",50f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
@@ -426,6 +426,16 @@ class MainActivity : Activity() {
             summaries.addView(row)
         }
         content.addView(summaries)
+        val security=card().apply{setPadding(dp(18),dp(12),dp(18),dp(12));isClickable=true;isFocusable=true;contentDescription="Abrir câmera de segurança"}
+        val securityRow=horizontal()
+        securityRow.addView(SafetyLensView(this),LinearLayout.LayoutParams(dp(62),dp(62)))
+        val securityText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),0,dp(8),0)}
+        securityText.addView(label("SEGURANÇA NO PERCURSO",10f,gold,true))
+        securityText.addView(label("Sua câmera. Seu controle.",17f,white,true,4,0))
+        securityText.addView(label("Gravar e acessar seus vídeos",12f,muted,false,3,0))
+        securityRow.addView(securityText,weight());securityRow.addView(label("›",28f,gold,false))
+        security.addView(securityRow);security.setOnClickListener{startActivity(Intent(this,SafetyCameraActivity::class.java))}
+        content.addView(security,margin(0,14))
         val settings = card()
         settings.addView(label("PRONTO PARA TRABALHAR?", 14f, white, true))
         settings.addView(label("Autorize a leitura e a sobreposição nos ajustes. Para usar bancos, desligue a leitura.", 12f, muted, false, 6, 2))
@@ -1000,7 +1010,7 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(16))
-        background = rounded(panel,22,border)
+        background = DriverPremium.surface(this@MainActivity)
         elevation = dp(1).toFloat()
         layoutParams = margin(0, 10)
     }
