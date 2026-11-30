@@ -23,6 +23,7 @@ class PxFriendsTest {
         val session=context.getSharedPreferences("user_session",0);val backup=session.all.toMap()
         val oldFriends=FriendsDependencies.gateway;val oldPx=PxDependencies.gateway;val oldVoice=PxVoiceDependencies.create
         val douglas=UUID.randomUUID().toString();val maria=UUID.randomUUID().toString();val channel=UUID.randomUUID().toString()
+        val publishing=java.util.concurrent.atomic.AtomicBoolean(false)
         val invited=AtomicInteger();val accepted=AtomicInteger();val privateCalls=AtomicInteger();val snapshots=AtomicInteger()
         val acceptedMaria=java.util.concurrent.atomic.AtomicBoolean(false)
         var activity:Activity?=null
@@ -44,7 +45,7 @@ class PxFriendsTest {
                 if(action=="list")return JSONObject().put("channels",if(privateCalls.get()==0)JSONArray()else JSONArray().put(JSONObject().put("id",channel).put("name","Douglas").put("kind","private").put("accepted",true)))
                 return JSONObject().put("ok",true).put("direct_ptt",true).put("url","wss://fixture.invalid").put("token","fixture-token").put("name","Douglas").put("can_talk",false).put("lease_ms",8000)
             }}}
-            PxVoiceDependencies.create={_,_,_->object:PxVoice{override val mayPublish=true;override suspend fun connect(url:String,token:String){};override suspend fun microphone(enabled:Boolean)=true;override fun volumes(muted:Boolean){};override fun close(){}}}
+            PxVoiceDependencies.create={_,_,_->object:PxVoice{override val mayPublish=true;override suspend fun connect(url:String,token:String){};override suspend fun microphone(enabled:Boolean):Boolean{publishing.set(enabled);return true};override fun volumes(muted:Boolean){};override fun close(){}}}
             main{SessionManager(context).saveUser("px-friends@example.invalid","fixture-token",null)}
             shell("pm grant ${context.packageName} android.permission.RECORD_AUDIO")
             if(android.os.Build.VERSION.SDK_INT>=33)shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
@@ -64,6 +65,9 @@ class PxFriendsTest {
             DashboardCapture.save(activity!!,java.io.File(context.filesDir,"screenshots/px-friends.png"))
             click("Conversar no PX");waitFor{privateCalls.get()==1&&PxService.status.value.connected}
             waitFor{var ready=false;main{ready=find("Canal atual")!=null};ready}
+            PxService.press();waitFor{PxService.status.value.talking&&publishing.get()}
+            click("Amigos");waitFor{!PxService.status.value.talking&&!publishing.get()}
+            assertTrue("Friends management keeps listening without leaving the microphone on",PxService.status.value.connected)
         } finally {
             context.stopService(Intent(context,PxService::class.java));main{activity?.finish()};Thread.sleep(200)
             FriendsDependencies.gateway=oldFriends;PxDependencies.gateway=oldPx;PxVoiceDependencies.create=oldVoice
