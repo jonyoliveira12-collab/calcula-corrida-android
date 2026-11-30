@@ -347,7 +347,7 @@ class MainActivity : Activity() {
 
         val offerCard = card().apply{
             setPadding(dp(18),dp(14),dp(18),dp(14))
-            background=CockpitPanelDrawable(panel,gold,resources.displayMetrics.density)
+            background=DriverPremium.surface(this@MainActivity)
         }
         val offerHeading=horizontal().apply {gravity=Gravity.CENTER}
         offerHeading.addView(label("ÚLTIMA OFERTA", 16f, gold, true, 0, 6).apply{gravity=Gravity.CENTER},weight())
@@ -367,9 +367,9 @@ class MainActivity : Activity() {
         offerCard.addView(rates)
         offerCard.addView(label(when (classification) { "GOOD" -> "✓ BOA CORRIDA"; "BAD" -> "ABAIXO DOS LIMITES"; "REVIEW" -> "AVALIE A CORRIDA"; else -> "AGUARDANDO UMA OFERTA" }, 16f, if (offer == null) muted else Color.WHITE, true, 12, 8).apply {
             gravity = Gravity.CENTER
-            val edge=when(classification){"GOOD"->Color.rgb(54,240,71);"BAD"->Color.rgb(237,78,69);"REVIEW"->gold;else->border}
-            val fill=when(classification){"GOOD"->Color.rgb(0,106,20);"BAD"->Color.rgb(106,19,19);"REVIEW"->Color.rgb(106,73,5);else->panel}
-            background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(edge,fill)).apply{cornerRadius=dp(16).toFloat();setStroke(dp(1),edge)}
+            val edge=when(classification){"GOOD"->green;"BAD"->red;"REVIEW"->amber;else->muted}
+            setTextColor(edge)
+            background=rounded(androidx.core.graphics.ColorUtils.blendARGB(panel,edge,.12f),14,androidx.core.graphics.ColorUtils.blendARGB(panel,edge,.45f))
         }, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(12) })
         offerCard.addView(label(if (offer == null) "Ative a leitura e abra o aplicativo de motorista." else "Valores brutos • inclui chegada quando informada na oferta.", 12f, muted, false, 12, 0))
 
@@ -389,11 +389,13 @@ class MainActivity : Activity() {
             filters.addView(row)
         }
         filters.addView(action("AJUSTAR LIMITES  ›", false) { showTab("Semáforo") })
-        val rail=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;background=rounded(panel,20,border);setPadding(dp(7),dp(8),dp(7),dp(8))}
+        val rail=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;background=DriverPremium.surface(this@MainActivity);setPadding(dp(7),dp(8),dp(7),dp(8))}
         for((app,color) in listOf("Todos" to Color.rgb(33,33,35),"Uber" to Color.BLACK,"99" to Color.rgb(255,214,32),"inDrive" to Color.rgb(151,234,18),"iFood" to Color.rgb(231,27,49))) {
-            rail.addView(label(app,if(app=="Todos")12f else 14f,if(app=="99" || app=="inDrive")Color.BLACK else Color.WHITE,true).apply {
+            rail.addView(label(app,if(app=="Todos")12f else 14f,muted,true).apply {
                 gravity=Gravity.CENTER;minHeight=dp(48);maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP)
-                background=rounded(color,14,if(selectedOfferApp==app || (app=="Todos" && selectedOfferApp==null))gold else border)
+                val selected=selectedOfferApp==app || (app=="Todos" && selectedOfferApp==null)
+                setTextColor(if(selected)gold else muted)
+                background=rounded(if(selected)androidx.core.graphics.ColorUtils.blendARGB(panel,gold,.12f)else panel,12,if(selected)gold else Color.TRANSPARENT)
                 isClickable=true;isFocusable=true;contentDescription="Mostrar ofertas: $app"
                 setOnClickListener{selectedOfferApp=if(app=="Todos")null else app;showTab("Início")}
             },LinearLayout.LayoutParams(0,dp(48),1f).apply{leftMargin=dp(3);rightMargin=dp(3)})
