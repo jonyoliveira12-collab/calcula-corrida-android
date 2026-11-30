@@ -1,7 +1,7 @@
-name: Verify visible JD safety camera
+name: Verify vehicle profiles and offer calculations
 on:
   push:
-    branches: [feat/jd-camera-start-screen-off]
+    branches: [feat/vehicle-profiles-calculation-review]
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,7 +64,7 @@ jobs:
           script: |
             adb install -r outputs/apk/debug/app-debug.apk
             adb install -r outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -r -e class br.com.calculacorrida.DriverDefaultsDeviceTest,br.com.calculacorrida.PxFriendsTest,br.com.calculacorrida.PxRadioTest,br.com.calculacorrida.SafetyCameraTest,br.com.calculacorrida.CockpitDashboardTest,br.com.calculacorrida.OfferDashboardTest,br.com.calculacorrida.UnifiedDesignTest br.com.calculacorrida.avaliacao051.test/androidx.test.runner.AndroidJUnitRunner | tee cockpit-instrumentation.txt
+            adb shell am instrument -w -r -e class br.com.calculacorrida.VehicleProfileTest,br.com.calculacorrida.DriverDefaultsDeviceTest,br.com.calculacorrida.PxFriendsTest,br.com.calculacorrida.PxRadioTest,br.com.calculacorrida.SafetyCameraTest,br.com.calculacorrida.CockpitDashboardTest,br.com.calculacorrida.OfferDashboardTest,br.com.calculacorrida.UnifiedDesignTest br.com.calculacorrida.avaliacao051.test/androidx.test.runner.AndroidJUnitRunner | tee cockpit-instrumentation.txt
             adb logcat -d -s JDSafetyCamera:E CameraService:E MediaRecorder:E > safety-camera-log.txt
             cat safety-camera-log.txt
             adb exec-out run-as br.com.calculacorrida.avaliacao051 tar -cf - files/screenshots > cockpit-screenshots.tar

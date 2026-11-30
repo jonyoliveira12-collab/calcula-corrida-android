@@ -78,7 +78,14 @@ class OfferAccessibilityService : AccessibilityService() {
     @Volatile private var sensitiveWindowVisible = false
     @Volatile private var stopped = false
     private val appearanceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "voice_enabled") {
+        if(key==VehicleProfile.KEY) {
+            readerHandler.post {
+                displayedOffers.keys.toList().forEach(::forgetOffer)
+                acceptedSignatures.clear();acceptedOfferSignatures.clear();pendingOffers.clear()
+                getSystemService(android.app.NotificationManager::class.java).cancel(OfferNotifications.ID)
+                readerStatus("Perfil "+VehicleProfile.label(VehicleProfile.current(getSharedPreferences("settings",MODE_PRIVATE)))+" ativo; aguardando oferta")
+            }
+        } else if (key == "voice_enabled") {
             readerHandler.post { if(!getSharedPreferences("settings",MODE_PRIVATE).getBoolean("voice_enabled",false))voice.shutdown() }
         } else if (key != null && (key.startsWith("label_") || key == "show_profit" || key == "show_time" || key == "show_rating" || key == "cost_per_km")) {
             readerHandler.post {

@@ -136,14 +136,21 @@ object OfferTextParser {
             minutes to distance
         } else null
 
-        val estimatedSummary = estimatedSummaryRegex.find(text)
+        val estimatedSummaries = estimatedSummaryRegex.findAll(text).toList()
+        if(estimatedSummaries.size>1)return null
+        val estimatedSummary = estimatedSummaries.singleOrNull()
         // A header total may lose its bullet in OCR. When two detailed legs
         // exist, retain the separate header so mismatched digits cannot inflate earnings.
         val detailedRows=legRegex.findAll(text).toList()
         val plainHeaderTotal=if(detailedRows.size==2)compactSummaryRegex.findAll(text)
             .filter{candidate->detailedRows.none{candidate.range.first in it.range}}.singleOrNull() else null
         val compactCategory=DriverPackages.name(sourcePackage.orEmpty())=="UBER" && compactCategoryRegex.containsMatchIn(text)
-        val summaryMatch = estimatedSummary ?: summaryRegex.find(text) ?: plainHeaderTotal ?: if(compactCategory && minuteRegex.findAll(text).count()==1 && distanceRegex.findAll(text).count()==1)compactSummaryRegex.find(text) else null
+        val separatedRows=summaryRegex.findAll(text).toList()
+        val bareLegs=separatedRows.size==2 && detailedRows.isEmpty() && estimatedSummary==null &&
+            separatedRows.none { explicitTotalPrefixRegex.containsMatchIn(text.substring(0,it.range.first).takeLast(64)) }
+        if(separatedRows.size>1 && !bareLegs)return null
+        if(detailedRows.size>2)return null
+        val summaryMatch = estimatedSummary ?: (if(bareLegs)null else separatedRows.singleOrNull()) ?: plainHeaderTotal ?: if(compactCategory && minuteRegex.findAll(text).count()==1 && distanceRegex.findAll(text).count()==1)compactSummaryRegex.find(text) else null
         val displayedSummary = summaryMatch?.let {
             val mins = toNumber(it.groupValues[1])
             var dist = toNumber(it.groupValues[2])

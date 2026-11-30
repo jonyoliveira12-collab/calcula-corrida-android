@@ -240,7 +240,7 @@ class MainActivity : Activity() {
 
     private fun buildHome() {
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
-        val records = JourneyStore.getRecords(this)
+        val records = JourneyStore.getRecords(this).filter { it.optString("vehicle",VehicleProfile.CAR)==VehicleProfile.current(prefs) }
         val wide = resources.configuration.screenWidthDp >= 600
         val offer = records.firstOrNull { selectedOfferApp == null || it.optString("app").equals(selectedOfferApp,true) }
         fun amount(key:String):Double? = offer?.optDouble(key,Double.NaN)?.takeIf { it.isFinite() && it >= 0 }
@@ -312,6 +312,7 @@ class MainActivity : Activity() {
         val online = isOperationalOnline()
         status.addView(pill(if (online) "● LEITURA ATIVA" else "● LEITURA PAUSADA", if (online) green else muted))
         content.addView(status)
+        content.addView(vehicleSelector(),margin(0,6))
 
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun feature(title: String, key: String) {
@@ -592,6 +593,7 @@ class MainActivity : Activity() {
     private fun buildTrafficSettings() {
         content.addView(action("Estilo do cartão • prévia e campos", true) { startActivity(android.content.Intent(this, CardStyleActivity::class.java)) })
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        content.addView(vehicleSelector(),margin(0,8))
         content.addView(label("Semáforo de Valores", 24f, white, true, 5, 2))
         content.addView(label("Configure os limites. Cada oferta será classificada automaticamente.", 13f, muted, false, 0, 12))
 
@@ -628,7 +630,7 @@ class MainActivity : Activity() {
             var highSeekValue = high.toFloat() / scale
             val lowText = label("● Ruim até " + format(low.toFloat() / scale), 11f, red, true, 6, 0)
             val lowSeek = SeekBar(this).apply {
-                max = 1000
+                max = if(lowKey=="min_rating")500 else 1000
                 progress = low.coerceIn(0, max)
                 progressTintList = ColorStateList.valueOf(red)
                 thumbTintList = ColorStateList.valueOf(red)
@@ -641,13 +643,15 @@ class MainActivity : Activity() {
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
                         val value = (seekBar?.progress ?: low) .toFloat() / scale
-                        prefs.edit().putFloat(lowKey, value).apply()
+                        val upper=maxOf(value,highSeekValue)
+                        prefs.edit().putFloat(lowKey,value).putFloat(highKey,upper).apply()
+                        showTab("Semáforo")
                     }
                 })
             }
             val highText = label("● Bom a partir de " + format(highSeekValue), 11f, green, true, 3, 0)
             val highSeek = SeekBar(this).apply {
-                max = 1000
+                max = if(lowKey=="min_rating")500 else 1000
                 progress = high.coerceIn(0, max)
                 progressTintList = ColorStateList.valueOf(green)
                 thumbTintList = ColorStateList.valueOf(green)
@@ -659,7 +663,9 @@ class MainActivity : Activity() {
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                        prefs.edit().putFloat(highKey, highSeekValue).apply()
+                        val lower=minOf(lowSeek.progress.toFloat()/scale,highSeekValue)
+                        prefs.edit().putFloat(lowKey,lower).putFloat(highKey,highSeekValue).apply()
+                        showTab("Semáforo")
                     }
                 })
             }
@@ -825,11 +831,27 @@ class MainActivity : Activity() {
         if(!compact)addView(label("Planos em preparação. A contratação será disponibilizada em uma próxima atualização.",12f,muted,false,10,0))
     }
 
+    private fun vehicleSelector():LinearLayout = card().apply {
+        val prefs=getSharedPreferences("settings",MODE_PRIVATE)
+        val active=VehicleProfile.current(prefs)
+        addView(label("SEU VEÍCULO • "+VehicleProfile.label(active).uppercase(),11f,gold,true))
+        val row=horizontal()
+        for(mode in listOf(VehicleProfile.CAR,VehicleProfile.MOTORCYCLE))row.addView(action(VehicleProfile.label(mode),mode==active) {
+            if(mode!=active) {
+                if(VehicleProfile.select(prefs,mode))showTab(selectedTab)
+                else Toast.makeText(this@MainActivity,"Não foi possível salvar o veículo. Tente novamente.",Toast.LENGTH_LONG).show()
+            }
+        }.apply{contentDescription="Selecionar "+VehicleProfile.label(mode)},LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=dp(3);rightMargin=dp(3)})
+        addView(row)
+        addView(label("Metas, custos e faixas ficam salvos por veículo. Ao usar outro perfil pela primeira vez, confira os valores herdados nos ajustes.",11f,muted,false,4,0))
+    }
+
     private fun buildProfile() {
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         content.addView(label("Configurações", 28f, white, true, 18, 3))
         content.addView(label("Ajustes, metas e suporte em um só lugar.", 14f, muted, false, 0, 16))
 
+        content.addView(vehicleSelector(),margin(0,10))
         val appearance = card()
         appearance.addView(label("APARÊNCIA",11f,gold,true))
         appearance.addView(label("Um tema para cada momento",20f,white,true,4,5))
@@ -906,7 +928,7 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Salvar") { _, _ ->
                         field.text.toString().replace(",", ".").toFloatOrNull()?.let { value ->
-                            if (value >= 0f) prefs.edit().putFloat(key, value).apply()
+                            if (value.isFinite() && value >= 0f) prefs.edit().putFloat(key, value).apply()
                         }
                         showTab("Perfil")
                     }.show()
