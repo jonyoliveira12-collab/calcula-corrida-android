@@ -1,7 +1,7 @@
 name: Verify visible JD safety camera
 on:
   push:
-    branches: [feat/jd-safety-camera]
+    branches: [feat/jd-premium-camera-home]
   workflow_dispatch:
 permissions:
   contents: read

@@ -51,6 +51,12 @@ class UnifiedDesignTest {
                 screen("app-settings-$theme.png")
                 tab("Metas");screen("app-limits-$theme.png")
                 tab("Histórico");screen("app-history-$theme.png");close()
+                launch(SafetyCameraActivity::class.java)
+                inst.runOnMainSync {
+                    assertTrue(labels().any{it.text.toString()=="Iniciar gravação" && it.isClickable})
+                    assertTrue(labels().any{it.text.toString()=="Seus vídeos"})
+                }
+                screen("app-camera-$theme.png");close()
                 launch(CardStyleActivity::class.java);screen("app-tag-$theme.png");close()
                 launch(HelpSupportActivity::class.java);screen("app-support-$theme.png");close()
                 // No auth request: clear only the disposable local test session to show the entry screen.
@@ -71,6 +77,7 @@ class UnifiedDesignTest {
                     }
                 }
                 close()
+                launch(SafetyCameraActivity::class.java);screen("app-camera-tablet-$theme.png");close()
             }
         } finally {
             close();shell("wm size reset");shell("wm density reset")
