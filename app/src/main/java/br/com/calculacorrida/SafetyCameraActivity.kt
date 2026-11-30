@@ -11,6 +11,8 @@ import androidx.core.content.FileProvider
 
 /** Visible, user-initiated entry point required before starting a camera foreground service. */
 class SafetyCameraActivity : Activity() {
+    private val handler=android.os.Handler(android.os.Looper.getMainLooper())
+    private var waiting=false
     override fun onCreate(state: Bundle?) {
         AppAppearance.apply(this)
         super.onCreate(state)
@@ -55,12 +57,32 @@ class SafetyCameraActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(layout) })
     }
     private fun begin() {
+        if(waiting) return
         if(!getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
             Toast.makeText(this,"Ative as notificações do JD nos ajustes do Android para iniciar a gravação com aviso visível.",Toast.LENGTH_LONG).show()
             return
         }
-        try { startForegroundService(Intent(this,SafetyCameraService::class.java)); finish() }
-        catch (_: Exception) { Toast.makeText(this,"Não foi possível iniciar a câmera. Tente novamente com o aplicativo aberto.",Toast.LENGTH_LONG).show() }
+        try {
+            waiting=true
+            startForegroundService(Intent(this,SafetyCameraService::class.java))
+            val deadline=android.os.SystemClock.elapsedRealtime()+15000
+            handler.post(object:Runnable {
+                override fun run() {
+                    if(SafetyCameraService.recording) { waiting=false; finish() }
+                    else if(android.os.SystemClock.elapsedRealtime()>=deadline) {
+                        waiting=false
+                        stopService(Intent(this@SafetyCameraActivity,SafetyCameraService::class.java))
+                        Toast.makeText(this@SafetyCameraActivity,"A câmera não iniciou. Confira as permissões e tente novamente.",Toast.LENGTH_LONG).show()
+                    } else handler.postDelayed(this,100)
+                }
+            })
+        }
+        catch (_: Exception) { waiting=false; Toast.makeText(this,"Não foi possível iniciar a câmera. Tente novamente com o aplicativo aberto.",Toast.LENGTH_LONG).show() }
+    }
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        if(waiting && !SafetyCameraService.recording) stopService(Intent(this,SafetyCameraService::class.java))
+        super.onDestroy()
     }
     override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray) {
         super.onRequestPermissionsResult(code,permissions,results)
