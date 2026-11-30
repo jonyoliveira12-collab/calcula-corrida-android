@@ -21,8 +21,12 @@ class SafetyCameraActivity : Activity() {
             text=if(SafetyCameraService.recording) "Parar e salvar vídeo" else "Iniciar gravação"
             setOnClickListener {
                 if(SafetyCameraService.recording) { stopService(Intent(this@SafetyCameraActivity,SafetyCameraService::class.java)); finish() }
-                else if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.CAMERA),71)
-                else begin()
+                else {
+                    val required=mutableListOf(Manifest.permission.CAMERA)
+                    if(android.os.Build.VERSION.SDK_INT>=33) required.add(Manifest.permission.POST_NOTIFICATIONS)
+                    val missing=required.filter { checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED }
+                    if(missing.isNotEmpty()) requestPermissions(missing.toTypedArray(),71) else begin()
+                }
             }
         })
         layout.addView(Button(this).apply { text="Fechar"; setOnClickListener { finish() } })
@@ -51,11 +55,16 @@ class SafetyCameraActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(layout) })
     }
     private fun begin() {
+        if(!getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
+            Toast.makeText(this,"Ative as notificações do JD nos ajustes do Android para iniciar a gravação com aviso visível.",Toast.LENGTH_LONG).show()
+            return
+        }
         try { startForegroundService(Intent(this,SafetyCameraService::class.java)); finish() }
         catch (_: Exception) { Toast.makeText(this,"Não foi possível iniciar a câmera. Tente novamente com o aplicativo aberto.",Toast.LENGTH_LONG).show() }
     }
     override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray) {
         super.onRequestPermissionsResult(code,permissions,results)
-        if(code==71 && results.firstOrNull()==PackageManager.PERMISSION_GRANTED) begin()
+        if(code==71 && results.isNotEmpty() && results.all { it==PackageManager.PERMISSION_GRANTED }) begin()
+        else if(code==71) Toast.makeText(this,"A gravação precisa de câmera e notificações autorizadas.",Toast.LENGTH_LONG).show()
     }
 }
