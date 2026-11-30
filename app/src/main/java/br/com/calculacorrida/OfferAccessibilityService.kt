@@ -245,9 +245,10 @@ class OfferAccessibilityService : AccessibilityService() {
     private fun showReaderControls() {
         val prefs=getSharedPreferences("settings",MODE_PRIVATE)
         val paused=prefs.getBoolean("reader_paused",false)
+        val cameraRecording=SafetyCameraService.recording
         val dialog=android.app.AlertDialog.Builder(this)
             .setTitle("JHONDRIVER JD")
-            .setItems(arrayOf(if(paused)"Retomar leitura" else "Pausar leitura", "Abrir JHONDRIVER", "Desligar para usar banco", if(SafetyCameraService.recording) "Câmera • Gravando — parar e salvar" else "Câmera de segurança")) { _, which ->
+            .setItems(arrayOf(if(paused)"Retomar leitura" else "Pausar leitura", "Abrir JHONDRIVER", "Desligar para usar banco", if(cameraRecording) "Câmera • Gravando — parar e salvar" else "Câmera de segurança")) { _, which ->
                 when(which) {
                     0 -> { prefs.edit().putBoolean("reader_paused",!paused).apply();hideAllOverlays();readerStatus(if(!paused)"Leitura pausada pelo usuário" else "Leitura retomada") }
                     1 -> packageManager.getLaunchIntentForPackage(packageName)?.let { it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(it) }
@@ -259,7 +260,7 @@ class OfferAccessibilityService : AccessibilityService() {
                         stopReading()
                         if(!reminder)Toast.makeText(this,"Leitura desligada. Ative as notificações para receber o atalho de retomada.",Toast.LENGTH_LONG).show()
                     }
-                    3 -> startActivity(android.content.Intent(this,SafetyCameraActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    3 -> SafetyCameraControls.openOrStop(this,cameraRecording)
                 }
             }.setNegativeButton("Fechar",null).create()
         dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
@@ -867,13 +868,13 @@ class OfferAccessibilityService : AccessibilityService() {
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
         val result = TripCalculator.calculate(
             offer.fare, offer.pickupKm, offer.tripKm, offer.minutes,
-            TripCalculator.threshold(prefs.getFloat("bad_per_km", 1.50f)),
-            TripCalculator.threshold(prefs.getFloat("min_per_km", 1.80f)),
-            TripCalculator.threshold(prefs.getFloat("min_per_hour", 50f)),
-            TripCalculator.threshold(prefs.getFloat("good_per_hour", 60f)),
+            TripCalculator.threshold(prefs.getFloat("bad_per_km", 1.10f)),
+            TripCalculator.threshold(DriverDefaults.value(prefs,"good_per_km",1.54f)),
+            TripCalculator.threshold(DriverDefaults.value(prefs,"bad_per_hour",30f)),
+            TripCalculator.threshold(prefs.getFloat("good_per_hour", 44f)),
             offer.passengerRating?.toDoubleOrNull(),
-            TripCalculator.threshold(prefs.getFloat("min_rating", 4.80f)),
-            TripCalculator.threshold(prefs.getFloat("good_rating", 4.90f))
+            TripCalculator.threshold(prefs.getFloat("min_rating", 4.60f)),
+            TripCalculator.threshold(prefs.getFloat("good_rating", 4.65f))
         ) ?: return // Dados incompletos não apagam uma etiqueta válida já exibida.
         readerStatus("Oferta detectada em ${driverAppName(sourcePackage)}")
         prefs.edit().putLong("reader_last_detection",System.currentTimeMillis()).apply()

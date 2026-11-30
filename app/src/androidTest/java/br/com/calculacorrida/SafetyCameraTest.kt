@@ -37,7 +37,12 @@ class SafetyCameraTest {
             shell("input keyevent KEYCODE_HOME")
             Thread.sleep(2500)
             assertTrue("Capture continues in background",SafetyCameraService.recording)
-            context.stopService(Intent(context,SafetyCameraService::class.java))
+            val noOpen=inst.addMonitor(SafetyCameraActivity::class.java.name,null,true)
+            try {
+                SafetyCameraControls.openOrStop(context)
+                waitUntil { !SafetyCameraService.recording }
+                assertEquals("JD stop must not open the app",0,noOpen.hits)
+            } finally { inst.removeMonitor(noOpen) }
             waitUntil { !SafetyCameraService.recording }
             inst.waitForIdleSync()
             val video=folder.listFiles().orEmpty().single { it.name !in before }
