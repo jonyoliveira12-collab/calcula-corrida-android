@@ -308,11 +308,17 @@ class MainActivity : Activity() {
         diagnostics.addView(label(prefs.getString("ai_status", "IA: aguardando oferta") ?: "IA: aguardando oferta", 12f, muted, false, 4, 0))
         diagnostics.visibility = View.GONE
         val status = horizontal().apply { setPadding(dp(4), dp(12), dp(4), dp(4)) }
-        status.addView(label("CENTRAL DO MOTORISTA", 11f, gold, true), weight())
+        status.addView(label("VEÍCULO", 10f, gold, true), weight())
+        for(mode in listOf(VehicleProfile.CAR,VehicleProfile.MOTORCYCLE))status.addView(label(VehicleProfile.label(mode),11f,if(VehicleProfile.current(prefs)==mode)bg else muted,true).apply {
+            gravity=Gravity.CENTER;minHeight=dp(28);setPadding(dp(8),0,dp(8),0)
+            isSelected=VehicleProfile.current(prefs)==mode
+            background=rounded(if(isSelected)gold else bgInput,10,border)
+            isClickable=true;isFocusable=true;contentDescription="Selecionar "+VehicleProfile.label(mode)
+            setOnClickListener { if(VehicleProfile.select(prefs,mode))showTab("Início") }
+        },LinearLayout.LayoutParams(-2,dp(28)).apply{rightMargin=dp(5)})
         val online = isOperationalOnline()
         status.addView(pill(if (online) "● LEITURA ATIVA" else "● LEITURA PAUSADA", if (online) green else muted))
         content.addView(status)
-        content.addView(vehicleSelector(),margin(0,6))
 
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun feature(title: String, key: String) {

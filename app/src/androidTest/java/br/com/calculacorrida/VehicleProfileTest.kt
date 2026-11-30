@@ -44,7 +44,7 @@ class VehicleProfileTest {
             inst.runOnMainSync{activity!!.finish()};inst.waitForIdleSync()
             activity=inst.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity;inst.waitForIdleSync()
             assertEquals(VehicleProfile.MOTORCYCLE,VehicleProfile.current(prefs))
-            inst.runOnMainSync{assertTrue(views(activity!!.window.decorView).filterIsInstance<TextView>().any{it.text.toString()=="SEU VEÍCULO • MOTO"})}
+            inst.runOnMainSync{assertTrue(views(activity!!.window.decorView).any{it.contentDescription=="Selecionar Moto"&&it.isSelected})}
             val offer=OfferTextParser.ParsedOffer(18.0,1.0,5.0,18.0,null)
             JourneyStore.record(context,offer,TripCalculator.calculate(18.0,1.0,5.0,18.0)!!,"manual")
             assertEquals("motorcycle",JourneyStore.getRecords(context).first().optString("vehicle"))
