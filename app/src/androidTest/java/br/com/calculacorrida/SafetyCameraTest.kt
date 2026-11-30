@@ -16,7 +16,9 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class SafetyCameraTest {
-    @Test fun visibleStartBackgroundCaptureAndStopProducePrivateSilentVideo() {
+    @Test fun visibleStartBackgroundCaptureAndStopProducePrivateSilentVideo()=capture(false)
+    @Test fun jdStartsWithoutOpeningControlsAndRecordsFramesWhileScreenIsOff()=capture(true)
+    private fun capture(fromJd:Boolean) {
         val inst=InstrumentationRegistry.getInstrumentation()
         val context=inst.targetContext
         fun shell(command:String)=ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
@@ -25,17 +27,60 @@ class SafetyCameraTest {
         val folder=File(context.filesDir,"safety-videos")
         val before=folder.listFiles().orEmpty().map { it.name }.toSet()
         var activity:Activity?=null
+        var jdBubble:View?=null
+        val wm=context.getSystemService(android.view.WindowManager::class.java)
+        var lockFromUs=0L;var lockToUs=0L
         fun views(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
         fun waitUntil(condition:()->Boolean) { val end=System.currentTimeMillis()+15000; while(!condition() && System.currentTimeMillis()<end) Thread.sleep(100); assertTrue("Camera failure: "+SafetyCameraService.failureReason,condition()) }
         try {
             assertFalse(SafetyCameraService.recording)
-            activity=inst.startActivitySync(Intent(context,SafetyCameraActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            inst.waitForIdleSync()
-            assertFalse("Opening controls must not start camera",SafetyCameraService.recording)
-            inst.runOnMainSync { views(activity!!.window.decorView).filterIsInstance<Button>().first { it.text=="Iniciar gravação" }.performClick() }
-            waitUntil { SafetyCameraService.recording }
+            if(fromJd) {
+                shell("input keyevent KEYCODE_HOME")
+                val controls=inst.addMonitor(SafetyCameraActivity::class.java.name,null,true)
+                try {
+                    shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+                    val bubble=android.widget.TextView(context).apply {
+                        text="JD";gravity=android.view.Gravity.CENTER;setTextColor(android.graphics.Color.BLACK);setBackgroundColor(android.graphics.Color.WHITE)
+                        setOnClickListener{SafetyCameraControls.openOrStop(context,false)}
+                    }
+                    val dp=context.resources.displayMetrics.density
+                    inst.runOnMainSync {
+                        wm.addView(bubble,android.view.WindowManager.LayoutParams((56*dp).toInt(),(56*dp).toInt(),android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,android.graphics.PixelFormat.TRANSLUCENT).apply{gravity=android.view.Gravity.TOP or android.view.Gravity.START;x=(12*dp).toInt();y=(140*dp).toInt()})
+                        jdBubble=bubble
+                    }
+                    val rect=android.graphics.Rect()
+                    waitUntil{var ready=false;inst.runOnMainSync{ready=bubble.getGlobalVisibleRect(rect)&&!rect.isEmpty};ready}
+                    Thread.sleep(150)
+                    val position=IntArray(2);inst.runOnMainSync{bubble.getLocationOnScreen(position)}
+                    val now=android.os.SystemClock.uptimeMillis()
+                    for(action in listOf(android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_UP)){
+                        val event=android.view.MotionEvent.obtain(now,android.os.SystemClock.uptimeMillis(),action,position[0]+bubble.width/2f,position[1]+bubble.height/2f,0).apply{source=android.view.InputDevice.SOURCE_TOUCHSCREEN}
+                        assertTrue(inst.uiAutomation.injectInputEvent(event,true));event.recycle()
+                    }
+                    waitUntil{SafetyCameraService.recording}
+                    inst.runOnMainSync{wm.removeViewImmediate(bubble);jdBubble=null}
+                    assertEquals("JD start must not open the full controls",0,controls.hits)
+                } finally {inst.removeMonitor(controls)}
+            } else {
+                activity=inst.startActivitySync(Intent(context,SafetyCameraActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                inst.waitForIdleSync()
+                assertFalse("Opening controls must not start camera",SafetyCameraService.recording)
+                inst.runOnMainSync { views(activity!!.window.decorView).filterIsInstance<Button>().first { it.text=="Iniciar gravação" }.performClick() }
+                waitUntil { SafetyCameraService.recording }
+            }
+            val startedAt=SafetyCameraService.recordingStartedAt
+            Thread.sleep(500)
             shell("input keyevent KEYCODE_HOME")
             Thread.sleep(2500)
+            if(fromJd) {
+                shell("input keyevent KEYCODE_SLEEP")
+                waitUntil{!context.getSystemService(android.os.PowerManager::class.java).isInteractive}
+                lockFromUs=(android.os.SystemClock.elapsedRealtime()-startedAt+500)*1000
+                Thread.sleep(3000)
+                lockToUs=(android.os.SystemClock.elapsedRealtime()-startedAt-500)*1000
+                assertTrue("Camera keeps capturing with display off",SafetyCameraService.recording)
+                assertTrue("Foreground recording notification stays active",context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.any{it.id==741})
+            }
             assertTrue("Capture continues in background",SafetyCameraService.recording)
             val noOpen=inst.addMonitor(SafetyCameraActivity::class.java.name,null,true)
             try {
@@ -52,10 +97,17 @@ class SafetyCameraTest {
                 extractor.setDataSource(video.absolutePath)
                 assertEquals("Video only; never compete with PX microphone",1,extractor.trackCount)
                 assertTrue(extractor.getTrackFormat(0).getString("mime")!!.startsWith("video/"))
+                if(fromJd){
+                    extractor.selectTrack(0)
+                    var lockedFrames=0
+                    while(extractor.sampleTime>=0){if(extractor.sampleTime in lockFromUs..lockToUs)lockedFrames++;if(!extractor.advance())break}
+                    assertTrue("Actual video frames must exist during the locked-screen interval",lockedFrames>=5)
+                }
             } finally { extractor.release() }
         } finally {
+            shell("input keyevent KEYCODE_WAKEUP");shell("wm dismiss-keyguard")
             context.stopService(Intent(context,SafetyCameraService::class.java))
-            inst.runOnMainSync { activity?.finish() }
+            inst.runOnMainSync { jdBubble?.let{runCatching{wm.removeViewImmediate(it)}};activity?.finish() }
             folder.listFiles().orEmpty().filter { it.name !in before }.forEach { it.delete() }
         }
     }

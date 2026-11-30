@@ -394,8 +394,8 @@ class MainActivity : Activity() {
             rail.addView(label(app,if(app=="Todos")12f else 14f,muted,true).apply {
                 gravity=Gravity.CENTER;minHeight=dp(48);maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP)
                 val selected=selectedOfferApp==app || (app=="Todos" && selectedOfferApp==null)
-                setTextColor(if(selected)gold else muted)
-                background=rounded(if(selected)androidx.core.graphics.ColorUtils.blendARGB(panel,gold,.12f)else panel,12,if(selected)gold else Color.TRANSPARENT)
+                setTextColor(if(app=="Todos"){if(selected)gold else muted}else if(app=="99"||app=="inDrive")Color.BLACK else Color.WHITE)
+                background=rounded(if(app=="Todos"){if(selected)androidx.core.graphics.ColorUtils.blendARGB(panel,gold,.12f)else panel}else color,12,if(selected)gold else if(app=="Uber")Color.rgb(72,74,82)else Color.TRANSPARENT)
                 isClickable=true;isFocusable=true;contentDescription="Mostrar ofertas: $app"
                 setOnClickListener{selectedOfferApp=if(app=="Todos")null else app;showTab("Início")}
             },LinearLayout.LayoutParams(0,dp(48),1f).apply{leftMargin=dp(3);rightMargin=dp(3)})

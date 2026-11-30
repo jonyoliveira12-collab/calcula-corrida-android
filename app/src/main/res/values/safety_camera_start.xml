@@ -1,0 +1,7 @@
+<resources>
+    <style name="SafetyCameraStartTheme" parent="android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowCloseOnTouchOutside">false</item>
+        <item name="android:backgroundDimAmount">0.25</item>
+        <item name="android:colorAccent">#EFBE41</item>
+    </style>
+</resources>
