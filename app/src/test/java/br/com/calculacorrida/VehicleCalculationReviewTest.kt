@@ -6,12 +6,20 @@ import org.junit.Test
 class VehicleCalculationReviewTest {
     @Test fun separatedRouteRowsAreLegsNotAHeaderTotalAcrossAllApps() {
         for(pkg in listOf("com.ubercab.driver","com.app99.driver","sinet.startup.inDriver","br.com.ifood.driver.app")) {
-            for(separator in listOf("•","·")) {
+            for(separator in listOf("•","·","")) {
                 val offer=OfferTextParser.parse("R$ 18,00\n3 min $separator 1,0 km\n15 min $separator 5,0 km\nAceitar",pkg)!!
                 assertEquals(pkg,6.0,offer.pickupKm+offer.tripKm,.000001)
                 assertEquals(18.0,offer.minutes,.000001)
                 val result=TripCalculator.calculate(offer.fare,offer.pickupKm,offer.tripKm,offer.minutes)!!
                 assertEquals(3.0,result.perKm,.000001);assertEquals(60.0,result.perHour,.000001)
+            }
+        }
+    }
+    @Test fun mixedSeparatorsAndMetresDoNotLoseTheSecondLeg() {
+        for(pkg in listOf("com.ubercab.driver","com.app99.driver","sinet.startup.inDriver","br.com.ifood.driver.app")) {
+            for(text in listOf("3 min • 500 m\n15 min 5,0 km","3 min 500 m\n15 min • 5,0 km","3 min • 0,5 km\n15 min 5,0 km")) {
+                val offer=OfferTextParser.parse("R$ 18,00\n$text\nAceitar",pkg)!!
+                assertEquals(5.5,offer.pickupKm+offer.tripKm,.000001);assertEquals(18.0,offer.minutes,.000001)
             }
         }
     }

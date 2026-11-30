@@ -766,7 +766,8 @@ class MainActivity : Activity() {
             }
             val entry = card()
             val top = horizontal()
-            top.addView(label(app, 14f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            val profile=item.optString("vehicle").takeIf{it.isNotBlank()}?.let{VehicleProfile.label(it)}
+            top.addView(label(app+(profile?.let{" • $it"}?:""), 14f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
             top.addView(pill(status, statusColor))
             entry.addView(top)
             entry.addView(label(recordedAt,16f,white,true,10,6))
