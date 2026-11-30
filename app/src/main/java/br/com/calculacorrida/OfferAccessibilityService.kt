@@ -180,9 +180,11 @@ class OfferAccessibilityService : AccessibilityService() {
             return
         }
         bubble?.apply {
-            val label="JD"
-            val description=if(readingEnabled())"JHONDRIVER JD ativo em segundo plano" else "JHONDRIVER JD pausado"
-            if(text.toString()!=label)text=label
+            val label=if(SafetyCameraService.recording) "JD ●" else "JD"
+            val description=if(SafetyCameraService.recording) "JHONDRIVER JD. Câmera gravando. Toque para parar e salvar." else if(readingEnabled())"JHONDRIVER JD ativo em segundo plano" else "JHONDRIVER JD pausado"
+            if(text.toString()!=label)text=if(SafetyCameraService.recording) android.text.SpannableString(label).apply {
+                setSpan(android.text.style.ForegroundColorSpan(Color.RED),3,4,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            } else label
             if(contentDescription?.toString()!=description)contentDescription=description
         }
         if (bubbleOwner !in visible) bubbleOwner = visible.firstOrNull()
@@ -245,17 +247,19 @@ class OfferAccessibilityService : AccessibilityService() {
         val paused=prefs.getBoolean("reader_paused",false)
         val dialog=android.app.AlertDialog.Builder(this)
             .setTitle("JHONDRIVER JD")
-            .setItems(arrayOf(if(paused)"Retomar leitura" else "Pausar leitura", "Abrir JHONDRIVER", "Desligar para usar banco")) { _, which ->
+            .setItems(arrayOf(if(paused)"Retomar leitura" else "Pausar leitura", "Abrir JHONDRIVER", "Desligar para usar banco", if(SafetyCameraService.recording) "Câmera • Gravando — parar e salvar" else "Câmera de segurança")) { _, which ->
                 when(which) {
                     0 -> { prefs.edit().putBoolean("reader_paused",!paused).apply();hideAllOverlays();readerStatus(if(!paused)"Leitura pausada pelo usuário" else "Leitura retomada") }
                     1 -> packageManager.getLaunchIntentForPackage(packageName)?.let { it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(it) }
                     // This explicit user action turns off the Android service, not
                     // only the in-app pause. Keep the driver's feature choices.
                     2 -> {
+                        stopService(android.content.Intent(this,SafetyCameraService::class.java))
                         val reminder=BankModeReminder.begin(this)
                         stopReading()
                         if(!reminder)Toast.makeText(this,"Leitura desligada. Ative as notificações para receber o atalho de retomada.",Toast.LENGTH_LONG).show()
                     }
+                    3 -> startActivity(android.content.Intent(this,SafetyCameraActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }.setNegativeButton("Fechar",null).create()
         dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
