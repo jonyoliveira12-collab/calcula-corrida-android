@@ -61,6 +61,5 @@ class SafetyCameraStartActivity:Activity() {
         super.onRequestPermissionsResult(code,permissions,results)
         if(code==72){if(results.isEmpty()||results.any{it!=PackageManager.PERMISSION_GRANTED}){Toast.makeText(this,"Permita câmera e notificações para gravar.",Toast.LENGTH_LONG).show();finish()}else handler.post{startWhenVisible()}}
     }
-    override fun onStop(){super.onStop();if(initiated&&!completed)finish()}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(initiated&&!completed)stopService(Intent(this,SafetyCameraService::class.java));super.onDestroy()}
 }
