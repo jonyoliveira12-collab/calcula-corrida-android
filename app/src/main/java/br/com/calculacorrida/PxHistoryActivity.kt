@@ -31,7 +31,7 @@ class PxHistoryActivity:AppCompatActivity(){
     private val colors get()=AppAppearance.palette(this)
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private fun text(value:String,size:Float=15f)=TextView(this).apply{text=value;textSize=size;setTextColor(colors.text);setPadding(dp(8),dp(6),dp(8),dp(6))}
-    private fun button(value:String,run:()->Unit)=Button(this).apply{text=value;isAllCaps=false;setOnClickListener{run()}}
+    private fun button(value:String,run:()->Unit)=Button(this).apply{text=value;isAllCaps=false;setTextColor(colors.text);minHeight=dp(46);backgroundTintList=null;background=android.graphics.drawable.GradientDrawable().apply{setColor(colors.input);cornerRadius=dp(12).toFloat();setStroke(dp(1),this@PxHistoryActivity.colors.border)};setOnClickListener{run()}}
     override fun onCreate(saved:Bundle?){AppAppearance.apply(this);super.onCreate(saved);AppAppearance.styleWindow(this)
         if(!SessionManager(this).isLoggedIn()){finish();return}
         channel=intent.getStringExtra("channel").orEmpty();if(!Regex("[a-fA-F0-9-]{36}").matches(channel)){finish();return}
@@ -39,7 +39,7 @@ class PxHistoryActivity:AppCompatActivity(){
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(colors.background);setPadding(dp(14),dp(20),dp(14),dp(16))}
         root.addView(text("Áudios salvos • "+intent.getStringExtra("name").orEmpty(),22f));root.addView(text("Mensagens dos últimos 7 dias. Áudios antigos do modo ao vivo não podem ser recuperados."))
         root.addView(button("Atualizar mensagens"){content.removeAllViews();before=Long.MAX_VALUE;loaded=false;load()})
-        val volume=SeekBar(this).apply{max=100;progress=(PxVolume.get(this@PxHistoryActivity)*100).toInt();contentDescription="Volume do PX";setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onStartTrackingTouch(s:SeekBar?){};override fun onStopTrackingTouch(s:SeekBar?){};override fun onProgressChanged(s:SeekBar?,p:Int,user:Boolean){if(user){PxVolume.set(this@PxHistoryActivity,p);player?.setVolume(p/100f,p/100f)}}})}
+        val volume=SeekBar(this).apply{progressTintList=android.content.res.ColorStateList.valueOf(colors.gold);thumbTintList=android.content.res.ColorStateList.valueOf(colors.gold);max=100;progress=(PxVolume.get(this@PxHistoryActivity)*100).toInt();contentDescription="Volume do PX";setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onStartTrackingTouch(s:SeekBar?){};override fun onStopTrackingTouch(s:SeekBar?){};override fun onProgressChanged(s:SeekBar?,p:Int,user:Boolean){if(user){PxVolume.set(this@PxHistoryActivity,p);player?.setVolume(p/100f,p/100f)}}})}
         root.addView(text("Volume do PX"));root.addView(volume)
         content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};root.addView(ScrollView(this).apply{addView(content)},LinearLayout.LayoutParams(-1,0,1f))
         root.addView(button("Carregar mais"){load()});root.addView(button("Parar áudio"){stopAudio()});root.addView(button("Voltar"){finish()});setContentView(root)
@@ -50,7 +50,7 @@ class PxHistoryActivity:AppCompatActivity(){
         val result=withContext(Dispatchers.IO){gateway.call("history",JSONObject().put("channel",channel).put("before",before).put("limit",50))};val clips=result.optJSONArray("clips")
         if(!loaded){val account=PxClient.identity(SessionManager(this@PxHistoryActivity).getAccessToken())?.substringBefore(":").orEmpty();getSharedPreferences("px_seen_$account",0).edit().putLong(channel,result.optLong("tip")).apply();loaded=true}
         if(clips==null||clips.length()==0)content.addView(text(if(before==Long.MAX_VALUE)"Nenhum áudio salvo neste canal."else"Não há mais mensagens neste período."))
-        if(clips!=null)for(i in clips.length()-1 downTo 0){val clip=clips.getJSONObject(i);before=minOf(before,clip.optLong("sequence"));val box=LinearLayout(this@PxHistoryActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(6),dp(8),dp(6),dp(8))}
+        if(clips!=null)for(i in clips.length()-1 downTo 0){val clip=clips.getJSONObject(i);before=minOf(before,clip.optLong("sequence"));val box=LinearLayout(this@PxHistoryActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(10),dp(12),dp(10));background=android.graphics.drawable.GradientDrawable().apply{setColor(colors.panel);cornerRadius=dp(14).toFloat();setStroke(dp(1),this@PxHistoryActivity.colors.border)}}
             box.addView(text(clip.optString("name","Motorista")+" • "+(clip.optLong("duration_ms")/1000)+" s",17f));box.addView(text(runCatching{java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",java.util.Locale("pt","BR")).format(java.util.Date(java.time.Instant.parse(clip.getString("created_at")).toEpochMilli()))}.getOrDefault("Data indisponível")))
             box.addView(button("Ouvir áudio"){play(clip)});content.addView(box)
         }

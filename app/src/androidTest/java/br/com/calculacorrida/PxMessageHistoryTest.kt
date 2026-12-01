@@ -30,7 +30,7 @@ class PxMessageHistoryTest {
   try {
    val payload=Base64.encodeToString(JSONObject().put("sub",account).put("session_id",session).toString().toByteArray(),Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
    main{SessionManager(c).saveUser("px-history@example.invalid","fixture.$payload.fixture",null)}
-   shell("pm grant ${c.packageName} android.permission.RECORD_AUDIO");if(android.os.Build.VERSION.SDK_INT>=33)shell("pm grant ${c.packageName} android.permission.POST_NOTIFICATIONS")
+   shell("pm grant ${c.packageName} android.permission.RECORD_AUDIO");if(android.os.Build.VERSION.SDK_INT>=31)shell("pm grant ${c.packageName} android.permission.BLUETOOTH_CONNECT");if(android.os.Build.VERSION.SDK_INT>=33)shell("pm grant ${c.packageName} android.permission.POST_NOTIFICATIONS")
    PxDependencies.gateway={object:PxGateway{override fun currentAccount()=true;override fun call(action:String,data:JSONObject)=if(action=="list")JSONObject().put("channels",JSONArray().put(JSONObject().put("id",channel).put("name","Histórico QA").put("kind","private").put("accepted",true)))else JSONObject().put("ok",true).put("recorded",true).put("direct_ptt",true).put("can_talk",true)}}
    FriendsDependencies.gateway={_,_->object:FriendsGateway{override fun call(action:String,data:JSONObject)=JSONObject().put("friends",JSONArray())}}
    PxHistoryDependencies.create={object:PxHistoryGateway{

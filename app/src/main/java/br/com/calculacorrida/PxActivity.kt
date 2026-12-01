@@ -84,7 +84,7 @@ class PxActivity:AppCompatActivity(){
         voiceSignal=PxVoiceIndicator(this);radio.addView(voiceSignal,LinearLayout.LayoutParams(-1,dp(24)).apply{topMargin=dp(4)})
         val mode=row();listOf("Segurar para falar" to false,"Tocar para iniciar/parar" to true).forEach{(label,tap)->val control=button(label){PxService.setTapMode(this,tap)};if(tap)tapModeButton=control else holdModeButton=control;mode.addView(control,LinearLayout.LayoutParams(0,dp(46),1f))};radio.addView(mode)
         val volumeTitle=text("Volume do PX • "+(PxVolume.get(this)*100).toInt()+"%",13f,true);radio.addView(volumeTitle)
-        radio.addView(SeekBar(this).apply{max=100;progress=(PxVolume.get(this@PxActivity)*100).toInt();contentDescription="Volume do PX";setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+        radio.addView(SeekBar(this).apply{progressTintList=android.content.res.ColorStateList.valueOf(colors.gold);thumbTintList=android.content.res.ColorStateList.valueOf(colors.gold);max=100;progress=(PxVolume.get(this@PxActivity)*100).toInt();contentDescription="Volume do PX";setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
             override fun onStartTrackingTouch(s:SeekBar?){};override fun onStopTrackingTouch(s:SeekBar?){}
             override fun onProgressChanged(s:SeekBar?,value:Int,user:Boolean){if(user){PxVolume.set(this@PxActivity,value);volumeTitle.text="Volume do PX • $value%"}}
         })})
