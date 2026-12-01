@@ -36,6 +36,7 @@
         <activity android:name=".SafetyCameraStartActivity" android:taskAffinity="" android:theme="@style/SafetyCameraStartTheme" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTop" />
         <activity android:name=".SafetyCameraActivity" android:exported="false" />
         <service android:name=".SafetyCameraService" android:exported="false" android:foregroundServiceType="camera" />
+        <activity android:name=".PxHistoryActivity" android:exported="false" />
         <activity android:name=".PxActivity" android:exported="false" />
         <service android:name=".PxService" android:exported="false" android:foregroundServiceType="microphone|mediaPlayback" />
         <activity android:name=".FriendsActivity" android:exported="false" />

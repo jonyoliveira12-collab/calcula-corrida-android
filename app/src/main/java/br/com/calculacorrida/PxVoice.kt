@@ -16,6 +16,7 @@ internal interface PxVoice {
     suspend fun connect(url:String,token:String)
     suspend fun microphone(enabled:Boolean):Boolean
     fun resumeAudio() {}
+    fun setVolume(level:Float) {}
     fun volumes(muted:Boolean)
     fun close()
 }
@@ -33,6 +34,8 @@ internal class LivePxVoice(context:Context,scope:CoroutineScope,event:(String,St
         val granted=audio.requestAudioFocus(focusRequest)==android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         scope.launch{event(if(granted)"focus-gained"else"focus-lost","")}
     }
+    private var gain=PxVolume.get(context)
+    private var muted=false
     private var microphoneTrack:LocalAudioTrack?=null
     private val microphoneLock=Mutex()
     private val recordingCallback=object:android.media.AudioManager.AudioRecordingCallback(){
@@ -67,6 +70,7 @@ internal class LivePxVoice(context:Context,scope:CoroutineScope,event:(String,St
         microphoneTrack=null;true
     }
     override fun resumeAudio(){requestFocus()}
-    override fun volumes(muted:Boolean){room.remoteParticipants.values.forEach{p->p.trackPublications.values.forEach{publication->(publication.track as? RemoteAudioTrack)?.setVolume(if(muted)0.0 else 1.0)}}}
+    override fun setVolume(level:Float){gain=level.coerceIn(0f,1f);volumes(muted)}
+    override fun volumes(muted:Boolean){this.muted=muted;room.remoteParticipants.values.forEach{p->p.trackPublications.values.forEach{publication->(publication.track as? RemoteAudioTrack)?.setVolume(if(muted)0.0 else gain.toDouble())}}}
     override fun close(){audio.abandonAudioFocusRequest(focusRequest);audio.unregisterAudioRecordingCallback(recordingCallback);runCatching{microphoneTrack?.stopPrewarm()};runCatching{microphoneTrack?.stop()};microphoneTrack=null;room.disconnect();room.release()}
 }

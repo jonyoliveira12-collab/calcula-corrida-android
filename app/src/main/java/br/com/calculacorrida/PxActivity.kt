@@ -55,6 +55,8 @@ class PxActivity:AppCompatActivity(){
     private var busy=false
     private var channelFilter="private"
     private var pending:JSONObject?=null
+    private var inbox=mapOf<String,Long>()
+    private fun history()=PxHistoryDependencies.create(this)
     private var bluetoothAsked=false
     private val colors get()=AppAppearance.palette(this)
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
@@ -81,6 +83,11 @@ class PxActivity:AppCompatActivity(){
         talkLabel=text("Segure para falar",16f,true).apply{setPadding(0,dp(2),0,dp(2));setTextColor(colors.gold);gravity=Gravity.CENTER};radio.addView(talkLabel)
         voiceSignal=PxVoiceIndicator(this);radio.addView(voiceSignal,LinearLayout.LayoutParams(-1,dp(24)).apply{topMargin=dp(4)})
         val mode=row();listOf("Segurar para falar" to false,"Tocar para iniciar/parar" to true).forEach{(label,tap)->val control=button(label){PxService.setTapMode(this,tap)};if(tap)tapModeButton=control else holdModeButton=control;mode.addView(control,LinearLayout.LayoutParams(0,dp(46),1f))};radio.addView(mode)
+        val volumeTitle=text("Volume do PX • "+(PxVolume.get(this)*100).toInt()+"%",13f,true);radio.addView(volumeTitle)
+        radio.addView(SeekBar(this).apply{max=100;progress=(PxVolume.get(this@PxActivity)*100).toInt();contentDescription="Volume do PX";setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+            override fun onStartTrackingTouch(s:SeekBar?){};override fun onStopTrackingTouch(s:SeekBar?){}
+            override fun onProgressChanged(s:SeekBar?,value:Int,user:Boolean){if(user){PxVolume.set(this@PxActivity,value);volumeTitle.text="Volume do PX • $value%"}}
+        })})
         val controls=row();muteButton=button("Silenciar"){if(PxService.status.value.active)startService(Intent(this,PxService::class.java).setAction(if(PxService.status.value.audioInterrupted)PxService.RESUME_AUDIO else PxService.MUTE))};controls.addView(muteButton,LinearLayout.LayoutParams(0,dp(46),1f).apply{rightMargin=dp(6)});controls.addView(button("Sair do canal"){if(PxService.status.value.active)startService(Intent(this,PxService::class.java).setAction(PxService.STOP))},LinearLayout.LayoutParams(0,dp(46),1f).apply{leftMargin=dp(6)});radio.addView(controls,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(14)});root.addView(radio,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(14)})
         contacts=row();root.addView(HorizontalScrollView(this).apply{addView(contacts);isHorizontalScrollBarEnabled=false},LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(14)})
         val actions=row();conversationActions=actions;actions.addView(button("+ Conversa privada"){chooseFriend{peer->work{val result=client.call("private",JSONObject().put("peer",peer.getString("id")));reload();channels.find{it.optString("id")==result.optString("channel")}?.let{channel->runOnUiThread{enter(channel)}}}}},LinearLayout.LayoutParams(0,dp(48),1f).apply{rightMargin=dp(6)})
@@ -109,6 +116,7 @@ class PxActivity:AppCompatActivity(){
         val list=friendSnapshot.optJSONArray("friends")
         allFriends=if(list==null)emptyList()else(0 until list.length()).map{list.getJSONObject(it)}
         friends=allFriends.filter{it.optString("state")=="accepted"}
+        runCatching{val rows=history().call("inbox",JSONObject()).optJSONArray("channels");inbox=if(rows==null)emptyMap()else(0 until rows.length()).associate{val item=rows.getJSONObject(it);item.getString("channel") to item.optLong("tip")}}
     }
     private fun chooseFriend(action:(JSONObject)->Unit){if(friends.isEmpty()){Toast.makeText(this,"Adicione um amigo na aba Amigos e aguarde o aceite.",Toast.LENGTH_LONG).show();return};AlertDialog.Builder(this).setTitle("Escolha um amigo").setItems(friends.map{it.optString("name","Motorista")}.toTypedArray()){_,i->action(friends[i])}.setNegativeButton("Cancelar",null).show()}
     private fun change(action:String,channel:JSONObject,peer:String?=null){work{client.call(action,JSONObject().put("channel",channel.getString("id")).apply{if(peer!=null)put("peer",peer)});reload()}}
@@ -123,9 +131,23 @@ class PxActivity:AppCompatActivity(){
         for(channel in channels.filter{it.optString("kind")==channelFilter}){val panel=column().apply{setPadding(dp(14),dp(10),dp(14),dp(10));background=GradientDrawable().apply{setColor(this@PxActivity.colors.panel);cornerRadius=dp(14).toFloat();setStroke(dp(1),this@PxActivity.colors.border)}};panel.addView(text(channel.optString("name","Conversa PX"),19f,true));panel.addView(text(if(channel.optString("kind")=="group")"Grupo privado • só entra quem aceitar o convite"else"Conversa privada entre amigos",13f))
             if(channel.optBoolean("accepted")){val current=PxService.status.value.connected&&PxService.status.value.channel==channel.optString("id");panel.addView(button(if(current)"Canal atual"else "Entrar no canal"){enter(channel)}.apply{isEnabled=!current});if(channel.optBoolean("owner")&&channel.optString("kind")=="group"){panel.addView(button("Convidar amigo"){chooseFriend{change("invite",channel,it.getString("id"))}});panel.addView(button("Remover participante"){val members=channel.optJSONArray("members");val others=if(members==null)emptyList()else(0 until members.length()).map{members.getJSONObject(it)}.filter{it.optString("id")!=PxClient.identity(SessionManager(this).getAccessToken())?.substringBefore(":")};AlertDialog.Builder(this).setTitle("Remover do grupo").setItems(others.map{it.optString("name")}.toTypedArray()){_,i->change("remove",channel,others[i].getString("id"))}.setNegativeButton("Cancelar",null).show()});panel.addView(button("Encerrar grupo"){AlertDialog.Builder(this).setMessage("Encerrar este grupo e desconectar os participantes?").setPositiveButton("Encerrar"){_,_->change("close",channel)}.setNegativeButton("Cancelar",null).show()})}else if(channel.optString("kind")=="group")panel.addView(button("Sair do grupo"){change("exit",channel)})}
             else{panel.addView(text("Convite recebido. O áudio só fica disponível depois de aceitar e entrar.",14f));panel.addView(button("Aceitar convite"){change("accept",channel)});panel.addView(button("Recusar convite"){change("exit",channel)})}
+            if(channel.optBoolean("accepted")) {
+                val id=channel.getString("id");val account=PxClient.identity(SessionManager(this).getAccessToken())?.substringBefore(":").orEmpty()
+                val unread=(inbox[id]?:0)>getSharedPreferences("px_seen_$account",0).getLong(id,0)
+                panel.addView(button(if(unread)"● Novos áudios salvos"else"Áudios salvos"){startActivity(Intent(this,PxHistoryActivity::class.java).putExtra("channel",id).putExtra("name",channel.optString("name")))})
+                if(channel.optBoolean("owner")||channel.optString("kind")=="private")panel.addView(button("Histórico de voz • configurar"){configureHistory(channel)})
+            }
             cards.addView(panel,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)})
         }
     }
+    private fun configureHistory(channel:JSONObject){work{
+        val gateway=history();val data=JSONObject().put("channel",channel.getString("id"));val mode=gateway.call("mode",data)
+        runOnUiThread{AlertDialog.Builder(this).setTitle("Histórico de voz do canal")
+            .setMessage("Com histórico, a fala é enviada ao soltar o botão e fica disponível por 7 dias, inclusive para quem estava offline. Todos precisam atualizar o aplicativo. O modo ao vivo não salva conversas.")
+            .setPositiveButton(if(mode.optBoolean("enabled"))"Usar somente ao vivo"else"Ativar histórico"){_,_->work{gateway.call("set_mode",JSONObject(data.toString()).put("enabled",!mode.optBoolean("enabled")));reload()}}
+            .setNegativeButton("Cancelar",null).show()}
+    }}
+
     private fun addFriend() {
         val input=EditText(this).apply{hint="Código do amigo";setSingleLine(true);filters=arrayOf(android.text.InputFilter.LengthFilter(20));setPadding(dp(20),dp(14),dp(20),dp(14))}
         val dialog=AlertDialog.Builder(this).setTitle("Adicionar amigo ao PX")
@@ -196,7 +218,7 @@ class PxActivity:AppCompatActivity(){
         ContextCompat.startForegroundService(this,Intent(this,PxService::class.java).setAction(PxService.JOIN).putExtra("channel",channel.getString("id")).putExtra("name",channel.optString("name")))
     }
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,results:IntArray){super.onRequestPermissionsResult(requestCode,permissions,results);if(requestCode==901){val channel=pending;pending=null;if(ContextCompat.checkSelfPermission(this,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED&&(Build.VERSION.SDK_INT<33||ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED)&&channel!=null)enter(channel)else Toast.makeText(this,"Permita microfone e notificações para entrar no rádio.",Toast.LENGTH_LONG).show()}}
-    override fun onResume(){super.onResume();if(::client.isInitialized&&SessionManager(this).getEmail()!=authAtStart){finish();return};PxService.setUiVisible(true)}
+    override fun onResume(){super.onResume();if(::client.isInitialized&&!busy)work{reload()};if(::client.isInitialized&&SessionManager(this).getEmail()!=authAtStart){finish();return};PxService.setUiVisible(true)}
     override fun onPause(){PxService.release();PxService.setUiVisible(false);super.onPause()}
     override fun onDestroy(){soundPreview?.close();soundPreview=null;scope.cancel();super.onDestroy()}
 }
