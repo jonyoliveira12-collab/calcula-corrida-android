@@ -11,3 +11,5 @@
 ## Verificação
 
 SQL transacional com contas sintéticas: ordem de reserva/publicação, idempotência, acesso de estranhos, caixa de entrada, sessão revogada, prazo e exclusão. Requisições anônimas rejeitadas. Validador MP4 executado com casos malformados e um arquivo AAC real compatível com Android. Testes nativos incluem captura real/extração AAC, envio simulado, histórico com rádio desligado, persistência do volume, falha temporária e reconexão sem captura automática. Testes com backend simulado não substituem validação entre aparelhos físicos; integração autenticada da Edge Function é conferida separadamente.
+
+Integração HTTP autenticada concluída com três contas sintéticas e um AAC real: envio/duplicata, destinatário sem conexão de rádio, caixa de entrada, conteúdo baixado idêntico, estranho recusado e transporte de histórico. As contas/arquivos de teste foram removidos, e a função temporária de QA foi desativada. Nenhum dado ou conversa de usuários reais foi utilizado.
