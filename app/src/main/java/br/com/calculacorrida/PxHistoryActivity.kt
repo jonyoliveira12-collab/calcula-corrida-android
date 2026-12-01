@@ -21,6 +21,12 @@ class PxHistoryActivity:AppCompatActivity(){
     private var loaded=false
     private var busy=false
     private var player:MediaPlayer?=null
+    private var playJob:Job?=null
+    private var playGeneration=0L
+    private val audio by lazy{getSystemService(AUDIO_SERVICE)as AudioManager}
+    private val focus by lazy{AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setOnAudioFocusChangeListener({change->if(change<=0)stopAudio()},android.os.Handler(android.os.Looper.getMainLooper())).build()}
     private var mediaFile:File?=null
     private val colors get()=AppAppearance.palette(this)
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
@@ -49,11 +55,14 @@ class PxHistoryActivity:AppCompatActivity(){
             box.addView(button("Ouvir áudio"){play(clip)});content.addView(box)
         }
     }catch(e:Exception){if(e is CancellationException)throw e;Toast.makeText(this@PxHistoryActivity,e.message?:"Não foi possível carregar. Tente novamente.",Toast.LENGTH_LONG).show()}finally{busy=false}}}
-    private fun play(clip:JSONObject){stopAudio();scope.launch{try{val bytes=withContext(Dispatchers.IO){gateway.media(channel,clip.getString("id"))};val hash=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)};check(hash==clip.getString("sha256")){"Áudio incompleto. Tente novamente."}
+    private fun play(clip:JSONObject){stopAudio();val generation=playGeneration;playJob=scope.launch{try{val bytes=withContext(Dispatchers.IO){gateway.media(channel,clip.getString("id"))};val hash=java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)};check(hash==clip.getString("sha256")){"Áudio incompleto. Tente novamente."}
+        ensureActive();if(generation!=playGeneration||isFinishing)return@launch
+        check(audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED){"Outro aplicativo está usando o áudio. Tente novamente."}
         val file=File.createTempFile("px-history-",".m4a",cacheDir);mediaFile=file;withContext(Dispatchers.IO){file.writeBytes(bytes)}
-        player=MediaPlayer().apply{setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());setDataSource(file.absolutePath);setVolume(PxVolume.get(this@PxHistoryActivity),PxVolume.get(this@PxHistoryActivity));setOnPreparedListener{it.start()};setOnCompletionListener{stopAudio()};setOnErrorListener{_,_,_->stopAudio();Toast.makeText(this@PxHistoryActivity,"Não foi possível reproduzir este áudio.",Toast.LENGTH_LONG).show();true};prepareAsync()}
+        ensureActive();if(generation!=playGeneration){file.delete();return@launch}
+        player=MediaPlayer().apply{setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());setDataSource(file.absolutePath);setVolume(PxVolume.get(this@PxHistoryActivity),PxVolume.get(this@PxHistoryActivity));setOnPreparedListener{if(generation==playGeneration)it.start()};setOnCompletionListener{if(generation==playGeneration)stopAudio()};setOnErrorListener{_,_,_->if(generation==playGeneration)stopAudio();Toast.makeText(this@PxHistoryActivity,"Não foi possível reproduzir este áudio.",Toast.LENGTH_LONG).show();true};prepareAsync()}
     }catch(e:Exception){if(e is CancellationException)throw e;Toast.makeText(this@PxHistoryActivity,e.message?:"Áudio indisponível.",Toast.LENGTH_LONG).show()}}}
-    private fun stopAudio(){player?.release();player=null;mediaFile?.delete();mediaFile=null}
+    private fun stopAudio(){playGeneration++;playJob?.cancel();playJob=null;audio.abandonAudioFocusRequest(focus);player?.release();player=null;mediaFile?.delete();mediaFile=null}
     override fun onPause(){stopAudio();super.onPause()}
     override fun onDestroy(){stopAudio();scope.cancel();super.onDestroy()}
 }

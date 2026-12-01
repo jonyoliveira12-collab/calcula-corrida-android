@@ -35,7 +35,7 @@ internal class PxRecordedVoice(private val context:Context,private val scope:Cor
         worker=scope.launch{while(isActive&&!closed){try {
             for((entry,data)in withContext(Dispatchers.IO){outbox.pending(channel)}) {
                 if(recorder!=null)break
-                withContext(Dispatchers.IO){val clip=entry.optString("clip").takeIf{it.isNotBlank()}?:gateway.call("reserve",JSONObject().put("channel",channel).put("nonce",entry.getString("nonce"))).getString("id");outbox.save(channel,entry.getString("nonce"),clip,data);try{gateway.upload(channel,clip,data.readBytes());outbox.done(data)}catch(e:Exception){if(e !is PxAccessException&&e.message.orEmpty().contains("expirad",true))outbox.save(channel,UUID.randomUUID().toString(),null,data);throw e}}
+                withContext(Dispatchers.IO){try{val clip=entry.optString("clip").takeIf{it.isNotBlank()}?:gateway.call("reserve",JSONObject().put("channel",channel).put("nonce",entry.getString("nonce"))).getString("id");outbox.save(channel,entry.getString("nonce"),clip,data);gateway.upload(channel,clip,data.readBytes());outbox.done(data)}catch(e:Exception){if(e !is PxAccessException&&e.message.orEmpty().contains("expirad",true))outbox.save(channel,UUID.randomUUID().toString(),null,data);throw e}}
                 event("message-status","Áudio enviado e salvo")
             }
             val result=withContext(Dispatchers.IO){gateway.call("poll",JSONObject().put("channel",channel).put("after",cursor))}
