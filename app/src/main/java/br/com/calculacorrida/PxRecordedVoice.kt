@@ -53,7 +53,7 @@ internal class PxRecordedVoice(private val context:Context,private val scope:Cor
         if(closed||recorder!=null)return false
         if(audio.activeRecordingConfigurations.isNotEmpty())error("Microfone em uso por outro aplicativo.")
         if(outbox.pending(channel).size>=50)error("Há muitos áudios pendentes. Aguarde o envio antes de gravar outro.")
-        player?.pause();nonce=UUID.randomUUID().toString();val target=outbox.audio(nonce);file=target
+        runCatching{player?.pause()};nonce=UUID.randomUUID().toString();val target=outbox.audio(nonce);file=target
         val capture=if(Build.VERSION.SDK_INT>=31)MediaRecorder(context)else MediaRecorder()
         try{capture.setAudioSource(MediaRecorder.AudioSource.MIC);capture.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);capture.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);capture.setAudioSamplingRate(44100);capture.setAudioEncodingBitRate(64000);capture.setMaxDuration(60000);capture.setMaxFileSize(1000000);capture.setOutputFile(target.absolutePath)
             capture.setOnInfoListener{_,what,_->if(what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED||what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED)PxService.release()}
