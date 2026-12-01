@@ -89,7 +89,7 @@ class PxService:Service() {
         }
         return START_NOT_STICKY
     }
-    private suspend fun request(action:String,extra:JSONObject=JSONObject()):JSONObject=wire.withLock {withContext(Dispatchers.IO){client.call(action,extra.put("channel",state.value.channel).put("connection",connection))}}
+    private suspend fun request(action:String,extra:JSONObject=JSONObject()):JSONObject=wire.withLock {withContext(Dispatchers.IO){client.call(action,extra.put("channel",state.value.channel).put("connection",connection).put("recorded_transport",state.value.recorded))}}
     private fun reconnect(message:String){
         if(stopping||retryJob?.isActive==true)return
         releaseTalk();epoch++;channelJob?.cancel();channelJob=null
@@ -100,7 +100,7 @@ class PxService:Service() {
         try {
             val data=request("connect");if(stopping||!client.currentAccount())return@launch
             directVoice=data.optBoolean("direct_ptt");state.value=state.value.copy(recorded=data.optBoolean("recorded"));connectedUntil=SystemClock.elapsedRealtime()+15000
-            launch{while(isActive&&!stopping){delay(2500);try{val tick=request("tick",JSONObject().put("talking",held&&(requesting||state.value.talking)));connectedUntil=SystemClock.elapsedRealtime()+15000;if(state.value.talking){if(directVoice)deadline=connectedUntil else if(!tick.optBoolean("can_talk"))releaseTalk()else deadline=SystemClock.elapsedRealtime()+(tick.optLong("lease_ms")-2000).coerceIn(0,5000)};if(!directVoice)state.value=state.value.copy(speaker=tick.optString("speaker").takeIf{it!="null"}.orEmpty());paintBubble()}catch(error:Exception){if(error is CancellationException)throw error;if(error is PxAccessException){shutdown(error.message?:"Acesso encerrado.");return@launch};releaseTalk();state.value=state.value.copy(status="Recuperando conexão…");notice();if(SystemClock.elapsedRealtime()>=connectedUntil){reconnect("Reconectando ao mesmo canal…");return@launch}}}}
+            launch{while(isActive&&!stopping){delay(2500);try{val tick=request("tick",JSONObject().put("talking",held&&(requesting||state.value.talking)));if(tick.optBoolean("mode_changed")||tick.optBoolean("recorded")!=state.value.recorded){reconnect("Atualizando o modo do canal…");return@launch};connectedUntil=SystemClock.elapsedRealtime()+15000;if(state.value.talking){if(directVoice)deadline=connectedUntil else if(!tick.optBoolean("can_talk"))releaseTalk()else deadline=SystemClock.elapsedRealtime()+(tick.optLong("lease_ms")-2000).coerceIn(0,5000)};if(!directVoice)state.value=state.value.copy(speaker=tick.optString("speaker").takeIf{it!="null"}.orEmpty());paintBubble()}catch(error:Exception){if(error is CancellationException)throw error;if(error is PxAccessException){shutdown(error.message?:"Acesso encerrado.");return@launch};releaseTalk();state.value=state.value.copy(status="Recuperando conexão…");notice();if(SystemClock.elapsedRealtime()>=connectedUntil){reconnect("Reconectando ao mesmo canal…");return@launch}}}}
             val receive:(String,String)->Unit={event,value->if(generation==epoch&&!stopping)when(event){
                 "disconnected"->reconnect("Reconectando a voz…")
                 "access-denied"->shutdown(value.ifBlank{"Seu acesso ao canal foi encerrado."})

@@ -48,7 +48,13 @@ class PxHistoryActivity:AppCompatActivity(){
     }
     private fun load(){if(busy)return;busy=true;scope.launch{try{
         val result=withContext(Dispatchers.IO){gateway.call("history",JSONObject().put("channel",channel).put("before",before).put("limit",50))};val clips=result.optJSONArray("clips")
-        if(!loaded){val account=PxClient.identity(SessionManager(this@PxHistoryActivity).getAccessToken())?.substringBefore(":").orEmpty();getSharedPreferences("px_seen_$account",0).edit().putLong(channel,result.optLong("tip")).apply();loaded=true}
+        if(!loaded){
+            val identity=PxClient.identity(SessionManager(this@PxHistoryActivity).getAccessToken())?.substringBefore(":")
+            if(identity!=null){val outbox=PxOutbox(this@PxHistoryActivity,identity);val pending=withContext(Dispatchers.IO){outbox.pending(channel)}
+                if(pending.isNotEmpty())content.addView(text("${pending.size} áudio(s) pendente(s) no aparelho. Entre no canal para tentar o envio novamente."))
+                for((_,file)in pending)content.addView(button("Remover gravação pendente"){AlertDialog.Builder(this@PxHistoryActivity).setMessage("Remover somente esta gravação ainda não enviada deste aparelho?").setNegativeButton("Cancelar",null).setPositiveButton("Remover"){_,_->outbox.done(file);content.removeAllViews();before=Long.MAX_VALUE;loaded=false;load()}.show()})
+            }
+            val account=PxClient.identity(SessionManager(this@PxHistoryActivity).getAccessToken())?.substringBefore(":").orEmpty();getSharedPreferences("px_seen_$account",0).edit().putLong(channel,result.optLong("tip")).apply();loaded=true}
         if(clips==null||clips.length()==0)content.addView(text(if(before==Long.MAX_VALUE)"Nenhum áudio salvo neste canal."else"Não há mais mensagens neste período."))
         if(clips!=null)for(i in clips.length()-1 downTo 0){val clip=clips.getJSONObject(i);before=minOf(before,clip.optLong("sequence"));val box=LinearLayout(this@PxHistoryActivity).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(10),dp(12),dp(10));background=android.graphics.drawable.GradientDrawable().apply{setColor(colors.panel);cornerRadius=dp(14).toFloat();setStroke(dp(1),this@PxHistoryActivity.colors.border)}}
             box.addView(text(clip.optString("name","Motorista")+" • "+(clip.optLong("duration_ms")/1000)+" s",17f));box.addView(text(runCatching{java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",java.util.Locale("pt","BR")).format(java.util.Date(java.time.Instant.parse(clip.getString("created_at")).toEpochMilli()))}.getOrDefault("Data indisponível")))
