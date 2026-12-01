@@ -53,6 +53,13 @@ Deno.serve(async(req:Request)=>{
  const data={channel:body.channel,peer:body.peer,connection:body.connection,name:body.name,talking:body.talking===true};
  if(['list','private','group'].includes(action))return json(200,await rpc(action,user.id,session,data));
  if(!uuid(data.channel))return json(400,{error:'Canal inválido.'});
+ // Recorded channels authorize every operation but never open a second live microphone.
+ if(['connect','tick','claim','release','leave'].includes(action)) {
+  const response=await fetch(url+'/rest/v1/rpc/jd_px_voice',{method:'POST',headers:{Authorization:'Bearer '+serverKey,apikey:serverKey,'Content-Type':'application/json'},body:JSON.stringify({p_action:'mode',p_user:user.id,p_session:session,p_data:{channel:data.channel}}),signal:AbortSignal.timeout(6000)});
+  const mode=await response.json();if(!response.ok)throw Error(mode.code==='42501'?'access':'history');
+  if(!mode.enabled&&body.recorded_transport===true&&action!=='connect')return json(200,{ok:true,mode_changed:true,recorded:false});
+  if(mode.enabled){if(body.history_client!==true)return json(400,{error:'Este canal usa áudios salvos. Atualize o JHONDRIVER para conversar.'});return json(200,{ok:true,recorded:true,direct_ptt:true,can_talk:true,lease_ms:15000});}
+ }
  // Keepalive does not change SFU membership or grant publication. The server
  // reaper still reconciles expired sessions and floor leases independently.
  if(action==='tick')return json(200,await rpc(action,user.id,session,data));

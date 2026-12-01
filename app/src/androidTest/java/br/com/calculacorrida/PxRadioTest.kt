@@ -67,9 +67,23 @@ class PxRadioTest {
         assertTrue(PxService.status.value.active);assertTrue(PxService.status.value.connected);assertEquals(channel,PxService.status.value.channel);assertEquals(1,f.connections.get());assertTrue(f.ticks.get()>0)
         f.screen(true);assertTrue(PxService.status.value.connected);assertFalse(f.microphone)
     }
+    @Test fun temporaryNetworkFailureAndTransportDisconnectKeepTheChannelWithoutReopeningMicrophone()=fixture{f->
+        f.direct=true;f.join();f.waitFor("PX connects"){PxService.status.value.connected};val channel=PxService.status.value.channel
+        val audio=f.context.getSystemService(android.content.Context.AUDIO_SERVICE)as android.media.AudioManager;val systemVolume=audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        f.main{PxVolume.set(f.context,35)};f.waitFor("PX gain applied to receiver"){f.volume==.35f}
+        assertEquals(systemVolume,audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+        f.main{f.voiceEvent?.invoke("track","")};assertEquals(.35f,f.volume,0f)
+        f.touch(MotionEvent.ACTION_DOWN);f.waitFor("voice starts"){f.microphone};f.tickFailures=2
+        f.waitFor("temporary failure releases microphone"){!f.microphone};assertTrue(PxService.status.value.active)
+        f.waitFor("server heartbeat recovers"){f.ticks.get()>2};assertTrue(PxService.status.value.connected);assertEquals(1,f.connections.get())
+        f.main{f.voiceEvent?.invoke("disconnected","")};f.waitFor("transport reconnects automatically"){f.connections.get()==2&&PxService.status.value.connected}
+        assertEquals(channel,PxService.status.value.channel);assertFalse(f.microphone);assertEquals(1,f.enabled.get())
+    }
     private fun fixture(run:(Fixture)->Unit){val f=Fixture();try{f.setup();run(f)}finally{f.cleanup()}}
     private class Fixture {
         val inst=InstrumentationRegistry.getInstrumentation();val context=inst.targetContext
+        @Volatile var tickFailures=0
+        @Volatile var volume=1f
         var activity:Activity?=null;var valid=true;var direct=false;var microphone=false;val enabled=AtomicInteger();val connections=AtomicInteger();val ticks=AtomicInteger();val claims=AtomicInteger();var claimGate:CountDownLatch?=null
         var voiceEvent:((String,String)->Unit)?=null
         private val channel=UUID.randomUUID().toString();private val oldGateway=PxDependencies.gateway;private val oldVoice=PxVoiceDependencies.create;private val oldFriends=FriendsDependencies.gateway
@@ -83,8 +97,8 @@ class PxRadioTest {
         fun setup(){
             screen(true);audioPrefs.edit().putBoolean("tap_to_talk",false).commit()
             main{context.stopService(Intent(context,PxService::class.java))};Thread.sleep(150)
-            PxDependencies.gateway={object:PxGateway{override fun currentAccount()=valid;override fun call(action:String,data:JSONObject):JSONObject{if(action=="connect")connections.incrementAndGet();if(action=="tick")ticks.incrementAndGet();if(action=="claim"){claims.incrementAndGet();claimGate?.await(5,TimeUnit.SECONDS)};return if(action=="list")JSONObject().put("ok",true).put("channels",JSONArray().put(JSONObject().put("id",channel).put("name","Douglas").put("kind","private").put("accepted",true)))else JSONObject().put("ok",true).put("direct_ptt",direct).put("url","wss://synthetic.invalid").put("token","synthetic-token").put("name","Douglas").put("can_talk",action=="claim"||action=="tick").put("lease_ms",8000)}}}
-            PxVoiceDependencies.create={_,_,event->voiceEvent=event;object:PxVoice{override val mayPublish=true;override suspend fun connect(url:String,token:String){};override suspend fun microphone(enabledNow:Boolean):Boolean{this@Fixture.microphone=enabledNow;if(enabledNow)enabled.incrementAndGet();return true};override fun resumeAudio(){event("focus-gained","")};override fun volumes(muted:Boolean){};override fun close(){this@Fixture.microphone=false}}}
+            PxDependencies.gateway={object:PxGateway{override fun currentAccount()=valid;override fun call(action:String,data:JSONObject):JSONObject{if(action=="connect")connections.incrementAndGet();if(action=="tick"){ticks.incrementAndGet();if(tickFailures>0){tickFailures--;throw java.io.IOException("Synthetic temporary network failure")}};if(action=="claim"){claims.incrementAndGet();claimGate?.await(5,TimeUnit.SECONDS)};return if(action=="list")JSONObject().put("ok",true).put("channels",JSONArray().put(JSONObject().put("id",channel).put("name","Douglas").put("kind","private").put("accepted",true)))else JSONObject().put("ok",true).put("direct_ptt",direct).put("url","wss://synthetic.invalid").put("token","synthetic-token").put("name","Douglas").put("can_talk",action=="claim"||action=="tick").put("lease_ms",8000)}}}
+            PxVoiceDependencies.create={_,_,event->voiceEvent=event;object:PxVoice{override val mayPublish=true;override suspend fun connect(url:String,token:String){};override suspend fun microphone(enabledNow:Boolean):Boolean{this@Fixture.microphone=enabledNow;if(enabledNow)enabled.incrementAndGet();return true};override fun resumeAudio(){event("focus-gained","")};override fun setVolume(level:Float){this@Fixture.volume=level};override fun volumes(muted:Boolean){};override fun close(){this@Fixture.microphone=false}}}
             FriendsDependencies.gateway={_,_->object:FriendsGateway{override fun call(action:String,data:JSONObject)=JSONObject().put("friends",JSONArray())}}
             main{SessionManager(context).saveUser("px-native@example.invalid","synthetic-token",null)}
             shell("pm grant ${context.packageName} ${Manifest.permission.RECORD_AUDIO}");if(android.os.Build.VERSION.SDK_INT>=33)shell("pm grant ${context.packageName} ${Manifest.permission.POST_NOTIFICATIONS}");if(android.os.Build.VERSION.SDK_INT>=31)shell("pm grant ${context.packageName} ${Manifest.permission.BLUETOOTH_CONNECT}");shell("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")

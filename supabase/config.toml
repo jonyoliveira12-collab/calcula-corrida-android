@@ -12,3 +12,10 @@ major_version = 15
 [db.migrations]
 enabled = true
 schema_paths = []
+
+# Both endpoints validate user JWT/session internally and also accept secret cron hooks.
+[functions.jd-px]
+verify_jwt = false
+
+[functions.jd-px-voice]
+verify_jwt = false

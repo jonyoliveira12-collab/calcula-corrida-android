@@ -5,7 +5,7 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 
 /** Preloaded local effects. Feedback never delays capture and is not injected into the voice stream. */
-class PxSounds(context:Context):AutoCloseable {
+class PxSounds(private val context:Context):AutoCloseable {
     private val prefs=context.applicationContext.getSharedPreferences("px_audio",Context.MODE_PRIVATE)
     private val ready=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private val pool=SoundPool.Builder().setMaxStreams(1).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
@@ -21,7 +21,7 @@ class PxSounds(context:Context):AutoCloseable {
         val pair=sounds[prefs.getString("sound","traditional")?:"traditional"]?:return false
         val id=if(open)pair.first else pair.second
         if(!ready.contains(id))return false
-        return runCatching{pool.play(id,.65f,.65f,1,0,1f)!=0}.getOrDefault(false)
+        return runCatching{pool.play(id,.65f*PxVolume.get(context),.65f*PxVolume.get(context),1,0,1f)!=0}.getOrDefault(false)
     }
     fun opening(){play(true)}
     fun closing(){play(false)}
