@@ -35,7 +35,7 @@ class SafetyCameraTest {
             waitFor("Initial recording starts"){SafetyCameraService.recording}
             val initialStart=SafetyCameraService.recordingStartedAt
             shell("input keyevent KEYCODE_SLEEP")
-            waitFor("Second file starts with screen locked"){SafetyCameraService.completedSegments>=1&&SafetyCameraService.recordingStartedAt>initialStart}
+            waitFor("Consecutive files start with screen locked"){SafetyCameraService.completedSegments>=2&&SafetyCameraService.recordingStartedAt>initialStart}
             assertFalse(context.getSystemService(android.os.PowerManager::class.java).isInteractive)
             assertTrue(context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.any{it.id==741})
             Thread.sleep(1800)
@@ -43,7 +43,7 @@ class SafetyCameraTest {
             waitFor("Explicit stop ends the session"){!SafetyCameraService.recording}
             inst.waitForIdleSync()
             val saved=folder.listFiles().orEmpty().filter{it.name !in before}
-            assertTrue("Both segments are preserved",saved.size>=2)
+            assertTrue("Every segment is preserved",saved.size>=3)
             for(video in saved){
                 val extractor=MediaExtractor()
                 try{extractor.setDataSource(video.absolutePath);assertEquals(1,extractor.trackCount);assertTrue(extractor.getTrackFormat(0).getString("mime")!!.startsWith("video/"));extractor.selectTrack(0);var frames=0;while(extractor.sampleTime>=0){frames++;if(!extractor.advance())break};assertTrue("Each saved segment contains real video frames",frames>=5)}finally{extractor.release()}
