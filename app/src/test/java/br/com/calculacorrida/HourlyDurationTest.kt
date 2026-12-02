@@ -6,7 +6,7 @@ import org.junit.Test
 class HourlyDurationTest {
     private val apps=listOf("com.ubercab.driver","com.app99.driver","sinet.startup.inDriver","br.com.ifood.driver.app")
     @Test fun hoursAndMinutesMustBothCountBeforeHourlyProjection() {
-        for(pkg in apps)for(duration in listOf("1 h 20 min","1h20min","1 hora e 20 minutos","1 H 20 MIN")){
+        for(pkg in apps)for(duration in listOf("1 h 20 min","1h20min","1 hora e 20 minutos","1 H 20 MIN","1hr20min","1 hr 20 min")){
             val offer=OfferTextParser.parse("R$ 85,00\n5 min (1 km)\n$duration (40 km)\nAceitar",pkg)!!
             assertEquals(pkg+duration,85.0,offer.minutes,.000001)
             assertEquals(5.0,offer.pickupMinutes!!,.000001)

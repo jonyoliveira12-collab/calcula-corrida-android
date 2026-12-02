@@ -115,7 +115,7 @@ object OfferTextParser {
     // All route readers below use minutes. Never let an hour component disappear
     // while minuteRegex successfully parses only the remainder (1 h 20 min -> 20).
     private val hourDurationRegex=Regex(
-        """(?<![\p{L}0-9.,])([0-9]+(?:[,.][0-9]+)?)\s*(?:horas?\b|h(?=\b|[0-9]))(?:\s*(?:e\s+)?([0-9]+(?:[,.][0-9]+)?)\s*min(?:uto)?s?\b)?""",
+        """(?<![\p{L}0-9.,])([0-9]+(?:[,.][0-9]+)?)\s*(?:horas?\b|h(?:rs?)?(?=\b|[0-9]))(?:\s*(?:e\s+)?([0-9]+(?:[,.][0-9]+)?)\s*min(?:uto)?s?\b)?""",
         RegexOption.IGNORE_CASE
     )
     private fun normalizeHourDurations(text:String):String? {
