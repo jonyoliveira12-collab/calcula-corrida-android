@@ -1,0 +1,64 @@
+name: Publish verified signed JD PX hourly earnings correction
+on:
+  push:
+    branches: [distribution/apk0911]
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 33, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct exact signed APK
+        run: python distribution/assemble.py
+      - name: Verify previous release and signing compatibility
+        run: |
+          curl -fL --retry 2 -o previous.apk https://github.com/jonyoliveira12-collab/calcula-corrida-android/releases/download/preview-0.9.10/JHONDRIVER-0.9.10.apk
+          echo '19c04ef6f947238841d53de5ccf8676fc409fb855615c33ee23c829ebeff02c4  previous.apk' | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose JHONDRIVER-0.9.11.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs JHONDRIVER-0.9.11.apk | grep -F 'd83716fc3266eed7046de4cfc5c30f87dfce4e47387d0e53f223fa3dfb83a9b7'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging JHONDRIVER-0.9.11.apk | grep -F "package: name='br.com.calculacorrida' versionCode='40' versionName='0.9.11'"
+      - name: Enable acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          disable-animations: true
+          script: |
+            adb install previous.apk
+            adb install -r JHONDRIVER-0.9.11.apk
+            adb shell dumpsys package br.com.calculacorrida | grep versionName=0.9.11
+            adb logcat -c -b crash
+            adb shell monkey -p br.com.calculacorrida -c android.intent.category.LAUNCHER 1
+            sleep 2
+            adb logcat -d -b crash > cockpit-release-crashes.txt
+            if grep -F "FATAL EXCEPTION" cockpit-release-crashes.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cockpit-install-${{ matrix.api }}
+          path: cockpit-release-crashes.txt
+  publish:
+    runs-on: ubuntu-latest
+    needs: install
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python distribution/assemble.py
+      - name: Publish signed APK and compatible updater metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create preview-0.9.11 JHONDRIVER-0.9.11.apk distribution/update.json --repo "$GITHUB_REPOSITORY" --target "$(python -c 'import json;print(json.load(open("distribution/package.json"))["sourceCommit"])')" --prerelease --title 'JHONDRIVER 0.9.11 — correção do ganho por hora' --notes-file distribution/NOTES.md
