@@ -1,7 +1,7 @@
 name: Verify PX volume messages and connection recovery
 on:
   push:
-    branches: [feat/px-volume-history-reliability]
+    branches: [feat/px-hold-camera-continuity]
   workflow_dispatch:
 permissions:
   contents: read

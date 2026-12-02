@@ -148,13 +148,30 @@ class PxService:Service() {
     private fun showBubble(){if(uiVisible||bubble!=null||!state.value.connected||privacy||!(getSystemService(POWER_SERVICE)as PowerManager).isInteractive||!Settings.canDrawOverlays(this))return
         val density=resources.displayMetrics.density;fun dp(n:Int)=(n*density).toInt()
         val settings=getSharedPreferences("px_bubble",MODE_PRIVATE)
-        val view=TextView(this).apply{gravity=Gravity.CENTER;setTextColor(Color.WHITE);textSize=12f;typeface=Typeface.DEFAULT_BOLD;setPadding(dp(8),dp(5),dp(8),dp(5));maxLines=3;elevation=dp(6).toFloat();contentDescription=if(tapMode())"Rádio PX, toque para iniciar ou parar"else"Rádio PX, segure para falar"}
+        val view=TextView(this).apply{gravity=Gravity.CENTER;setTextColor(Color.WHITE);textSize=12f;typeface=Typeface.DEFAULT_BOLD;setPadding(dp(8),dp(5),dp(8),dp(5));maxLines=3;elevation=dp(6).toFloat();contentDescription="Arraste pelo nome; "+if(tapMode())"toque abaixo para iniciar ou parar"else"segure abaixo para falar"}
         val layout=WindowManager.LayoutParams(dp(142),dp(68),WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.START;x=settings.getInt("x",resources.displayMetrics.widthPixels-dp(150)).coerceIn(0,(resources.displayMetrics.widthPixels-dp(142)).coerceAtLeast(0));y=settings.getInt("y",dp(230)).coerceIn(0,(resources.displayMetrics.heightPixels-dp(100)).coerceAtLeast(0))}
-        var x=0f;var y=0f;var startX=0;var startY=0;var moved=false
-        view.setOnTouchListener{_,event->when(event.actionMasked){MotionEvent.ACTION_DOWN->{x=event.rawX;y=event.rawY;startX=layout.x;startY=layout.y;moved=false;view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);if(!tapMode())pressTalk();true};MotionEvent.ACTION_MOVE->{if(abs(event.rawX-x)>dp(8)||abs(event.rawY-y)>dp(8)){if(!moved){moved=true;releaseTalk()};layout.x=(startX+event.rawX.toInt()-x.toInt()).coerceIn(0,(resources.displayMetrics.widthPixels-dp(142)).coerceAtLeast(0));layout.y=(startY+event.rawY.toInt()-y.toInt()).coerceIn(0,(resources.displayMetrics.heightPixels-dp(100)).coerceAtLeast(0));runCatching{window.updateViewLayout(view,layout)}};true};MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{if(event.actionMasked==MotionEvent.ACTION_CANCEL)releaseTalk()else{if(tapMode()){if(!moved)toggleTalk()}else releaseTalk();view.performClick()};settings.edit().putInt("x",layout.x).putInt("y",layout.y).apply();true};else->false}}
+        var x=0f;var y=0f;var startX=0;var startY=0;var draggingHeader=false
+        val talkTouch=PxHoldTouch({tapMode()},{pressTalk()},{releaseTalk()},{toggleTalk()})
+        val slop=android.view.ViewConfiguration.get(this).scaledTouchSlop
+        view.setOnTouchListener{v,event->
+            if(event.actionMasked==MotionEvent.ACTION_DOWN){
+                draggingHeader=event.y<dp(24);x=event.rawX;y=event.rawY;startX=layout.x;startY=layout.y
+                if(draggingHeader)releaseTalk()
+            }
+            if(!draggingHeader)talkTouch.onTouch(v,event)
+            else {
+                if(event.actionMasked==MotionEvent.ACTION_MOVE&&(abs(event.rawX-x)>slop||abs(event.rawY-y)>slop)){
+                    layout.x=(startX+(event.rawX-x).toInt()).coerceIn(0,(resources.displayMetrics.widthPixels-dp(142)).coerceAtLeast(0))
+                    layout.y=(startY+(event.rawY-y).toInt()).coerceIn(0,(resources.displayMetrics.heightPixels-dp(100)).coerceAtLeast(0))
+                    runCatching{window.updateViewLayout(view,layout)}
+                }
+                if(event.actionMasked==MotionEvent.ACTION_UP||event.actionMasked==MotionEvent.ACTION_CANCEL){settings.edit().putInt("x",layout.x).putInt("y",layout.y).apply();draggingHeader=false}
+                true
+            }
+        }
         try{window.addView(view,layout);bubble=view;params=layout;paintBubble()}catch(_:Exception){bubble=null}
     }
-    private fun paintBubble(){bubble?.apply{text="PX • ${state.value.name}\n"+when{state.value.talking->"FALANDO";requesting->"AGUARDE";state.value.muted->"SILENCIADO";state.value.speaker.isNotBlank()->"${state.value.speaker} fala";state.value.audioInterrupted->"ÁUDIO EM USO";else->if(tapMode())"Toque para falar"else"Segure para falar"};background=GradientDrawable().apply{setColor(if(PxService.state.value.talking)Color.rgb(10,120,75)else Color.rgb(27,36,51));cornerRadius=24f;setStroke(2,Color.rgb(226,188,85))}}}
+    private fun paintBubble(){bubble?.apply{text="↕ PX • ${state.value.name}\n"+when{state.value.talking->"FALANDO";requesting->"AGUARDE";state.value.muted->"SILENCIADO";state.value.speaker.isNotBlank()->"${state.value.speaker} fala";state.value.audioInterrupted->"ÁUDIO EM USO";else->if(tapMode())"Toque para falar"else"Segure para falar"};background=GradientDrawable().apply{setColor(if(PxService.state.value.talking)Color.rgb(10,120,75)else Color.rgb(27,36,51));cornerRadius=24f;setStroke(2,Color.rgb(226,188,85))}}}
     private fun removeBubble(){if(bubble!=null&&held)releaseTalk();main.removeCallbacksAndMessages(null);bubble?.let{runCatching{window.removeView(it)}};bubble=null;params=null}
     private fun shutdown(message:String){if(stopping)return;stopping=true;epoch++;retryJob?.cancel();channelJob?.cancel();wakeLock?.let{if(it.isHeld)it.release()};wakeLock=null;held=false;state.value=State(status=message);removeBubble();room?.close();room=null;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}
     override fun onTaskRemoved(rootIntent:Intent?){shutdown("PX desligado ao fechar o aplicativo.")}

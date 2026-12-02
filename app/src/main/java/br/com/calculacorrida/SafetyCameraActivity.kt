@@ -72,7 +72,7 @@ class SafetyCameraActivity : Activity() {
         },LinearLayout.LayoutParams(-1,dp(56)))
         space(controls,16)
         val limits=LinearLayout(this).apply{gravity=Gravity.CENTER}
-        listOf("15 min por vídeo","Até 500 MB").forEach{value->limits.addView(text(value,11,colors.gold).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1f))}
+        listOf("15 min por arquivo","Continua automaticamente").forEach{value->limits.addView(text(value,11,colors.gold).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1f))}
         controls.addView(limits);space(controls,20)
         controls.addView(View(this).apply{setBackgroundColor(colors.border)},LinearLayout.LayoutParams(-1,dp(1)));space(controls,14)
         controls.addView(text("GRAVAÇÃO TRANSPARENTE",10,colors.gold,true).apply{letterSpacing=.08f})

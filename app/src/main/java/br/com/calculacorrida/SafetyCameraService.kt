@@ -9,11 +9,13 @@ import android.os.*
 import android.widget.Toast
 import java.io.File
 
-/** No audio source, network upload, boot receiver or automatic restart. */
+/** Explicit user session; consecutive private silent segments. No boot/process restart or upload. */
 class SafetyCameraService : Service() {
     companion object { @Volatile var recording=false; private set
         @Volatile internal var recordingStartedAt=0L; private set
         @Volatile internal var failureReason=""; private set
+        @Volatile internal var completedSegments=0; private set
+        @Volatile internal var segmentDurationForTests:Int?=null
     }
     private var wakeLock:PowerManager.WakeLock?=null
     private var phase="starting"
@@ -24,12 +26,14 @@ class SafetyCameraService : Service() {
     private var file:File?=null
     private var started=false
     private var closing=false
+    private var rotating=false
+    private var generation=0L
     override fun onBind(intent:Intent?) : IBinder? = null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         if(intent?.action=="stop") { stopSelf(); return START_NOT_STICKY }
         if(recorder!=null) return START_NOT_STICKY
         try {
-            failureReason=""
+            failureReason="";completedSegments=0
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("safety_camera","Câmera de segurança",NotificationManager.IMPORTANCE_LOW))
             val stop=PendingIntent.getService(this,0,Intent(this,SafetyCameraService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
@@ -49,6 +53,7 @@ class SafetyCameraService : Service() {
     }
     @Suppress("MissingPermission", "DEPRECATION")
     private fun openCamera() {
+        val epoch=++generation
         phase="free storage"
         check(android.os.StatFs(filesDir.absolutePath).availableBytes > 550L*1024*1024) { "Insufficient storage" }
         phase="front camera selection"
@@ -70,52 +75,67 @@ class SafetyCameraService : Service() {
         r.setVideoEncodingBitRate(2_000_000)
         r.setVideoFrameRate(24)
         r.setOrientationHint((sensor+rotation)%360)
-        r.setMaxDuration(15*60*1000)
+        r.setMaxDuration((segmentDurationForTests?:15*60*1000).coerceIn(1000,15*60*1000))
         r.setMaxFileSize(500L*1024*1024)
-        r.setOnInfoListener { _,what,_ -> if(what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED || what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) stopSelf() }
-        r.setOnErrorListener { _,_,_ -> fail() }
+        r.setOnInfoListener { _,what,_ -> if(what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED || what==MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) if(epoch==generation&&!closing)rotateSegment() }
+        r.setOnErrorListener { _,_,_ -> if(epoch==generation&&!closing)fail() }
         phase="recorder preparation"
         r.prepare()
         phase="camera opening"
-        manager.openCamera(id,object:CameraDevice.StateCallback() {
+        val listener=object:CameraDevice.StateCallback() {
             override fun onOpened(device:CameraDevice) {
-                if(closing) { device.close(); return }
+                if(closing||epoch!=generation) { device.close(); return }
                 camera=device
                 phase="capture session"
                 try { device.createCaptureSession(listOf(r.surface),object:CameraCaptureSession.StateCallback() {
                     override fun onConfigured(s:CameraCaptureSession) {
-                        if(closing) { s.close(); return }
+                        if(closing||epoch!=generation) { s.close(); return }
                         session=s
                         try {
                             val request=device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply { addTarget(r.surface) }.build()
                             s.setRepeatingRequest(request,null,handler)
                             phase="recorder start"
-                            r.start(); recordingStartedAt=SystemClock.elapsedRealtime(); started=true; recording=true
+                            r.start(); recordingStartedAt=SystemClock.elapsedRealtime(); started=true; recording=true;rotating=false
+                            wakeLock?.acquire(16*60*1000L)
                         } catch (error:Exception) { fail(error) }
                     }
-                    override fun onConfigureFailed(s:CameraCaptureSession) { fail() }
+                    override fun onConfigureFailed(s:CameraCaptureSession) { if(epoch==generation&&!closing)fail() }
                 },handler) } catch (error:Exception) { fail(error) }
             }
-            override fun onDisconnected(device:CameraDevice) { device.close(); fail() }
-            override fun onError(device:CameraDevice,error:Int) { device.close(); fail() }
-        },handler)
+            override fun onDisconnected(device:CameraDevice) { device.close(); if(!closing&&(camera===device||epoch==generation))fail() }
+            override fun onError(device:CameraDevice,error:Int) { device.close(); if(!closing&&(camera===device||epoch==generation))fail() }
+        }
+        val existing=camera
+        if(existing!=null)listener.onOpened(existing)else manager.openCamera(id,listener,handler)
     }
     private fun fail(error:Throwable?=null) {
         if(closing) return
         failureReason=phase+": "+(error?.javaClass?.simpleName?:"camera callback interrupted")
         android.util.Log.e("JDSafetyCamera",failureReason)
-        Toast.makeText(this,"A câmera foi interrompida ou está indisponível. Confira os vídeos salvos antes de iniciar novamente.",Toast.LENGTH_LONG).show()
+        Toast.makeText(this,if(phase=="free storage")"Gravação encerrada: espaço insuficiente. Os vídeos anteriores foram preservados."else"A câmera foi interrompida ou está indisponível. Confira os vídeos salvos antes de iniciar novamente.",Toast.LENGTH_LONG).show()
         stopSelf()
     }
+    private fun saveSegment(keepCamera:Boolean=false):Boolean {
+        generation++
+        runCatching { session?.stopRepeating() };runCatching{session?.abortCaptures()}; runCatching { session?.close() };session=null
+        val valid=started&&runCatching { recorder?.stop(); true }.getOrDefault(false)
+        if(!keepCamera){val device=camera;camera=null;runCatching { device?.close() }}
+        runCatching { recorder?.release() };recorder=null
+        if(!valid)file?.delete()else completedSegments++
+        file=null;started=false
+        return valid
+    }
+    private fun rotateSegment(){
+        if(closing||rotating||!started)return
+        rotating=true;phase="saving segment"
+        if(!saveSegment(keepCamera=true)){fail();return}
+        // Keep the foreground camera session and its visible notification alive between files.
+        try{openCamera()}catch(error:Exception){fail(error)}
+    }
     override fun onDestroy() {
-        closing=true; recording=false; recordingStartedAt=0L
-        runCatching { session?.stopRepeating() }; runCatching { session?.close() }
-        var valid=false
-        if(started) valid=runCatching { recorder?.stop(); true }.getOrDefault(false)
-        runCatching { camera?.close() }; runCatching { recorder?.release() }
-        val saved=file
-        if(!valid) saved?.delete()
-        else Toast.makeText(this,"Vídeo salvo no armazenamento privado do JD.",Toast.LENGTH_LONG).show()
+        closing=true;recording=false;recordingStartedAt=0L;handler.removeCallbacksAndMessages(null)
+        val saved=saveSegment()
+        if(saved)Toast.makeText(this,"Vídeo salvo no armazenamento privado do JD.",Toast.LENGTH_LONG).show()
         runCatching{wakeLock?.let{if(it.isHeld)it.release()}};wakeLock=null
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()

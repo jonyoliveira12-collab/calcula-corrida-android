@@ -79,6 +79,30 @@ class PxRadioTest {
         f.main{f.voiceEvent?.invoke("disconnected","")};f.waitFor("transport reconnects automatically"){f.connections.get()==2&&PxService.status.value.connected}
         assertEquals(channel,PxService.status.value.channel);assertFalse(f.microphone);assertEquals(1,f.enabled.get())
     }
+    @Test fun realFingerDriftDoesNotCancelHoldOrDragTheBubble()=fixture{f->
+        f.direct=true;f.join();f.waitFor("PX connects"){PxService.status.value.connected}
+        val rect=android.graphics.Rect();f.main{fun locate(v:View):View?{if(v is PxTalkButton)return v;if(v is ViewGroup)for(i in 0 until v.childCount)locate(v.getChildAt(i))?.let{return it};return null};val v=locate(f.activity!!.window.decorView)!!;v.requestRectangleOnScreen(android.graphics.Rect(0,0,v.width,v.height),true)}
+        Thread.sleep(250)
+        f.main{fun locate(v:View):View?{if(v is PxTalkButton)return v;if(v is ViewGroup)for(i in 0 until v.childCount)locate(v.getChildAt(i))?.let{return it};return null};assertTrue(locate(f.activity!!.window.decorView)!!.getGlobalVisibleRect(rect))}
+        fun inject(action:Int,x:Float,y:Float){val now=SystemClock.uptimeMillis();val e=MotionEvent.obtain(now,now,action,x,y,0).apply{source=android.view.InputDevice.SOURCE_TOUCHSCREEN};assertTrue(f.inst.uiAutomation.injectInputEvent(e,true));e.recycle()}
+        inject(MotionEvent.ACTION_DOWN,rect.centerX().toFloat(),rect.centerY().toFloat());f.waitFor("Real finger starts voice"){f.microphone}
+        inject(MotionEvent.ACTION_MOVE,rect.centerX().toFloat(),rect.bottom+30f);Thread.sleep(250)
+        assertTrue("Parent scrolling must not steal an active hold",f.microphone)
+        inject(MotionEvent.ACTION_UP,rect.centerX().toFloat(),rect.bottom+30f);f.waitFor("Release outside stops"){!f.microphone}
+        f.main{f.activity!!.finish()};f.activity=null;f.waitFor("Bubble visible"){PxService.overlayVisibleForTest()}
+        f.waitFor("Bubble laid out"){var ready=false;f.main{ready=PxService.overlayRectForTest()?.isEmpty==false};ready};var original:android.graphics.Rect?=null;f.main{original=PxService.overlayRectForTest()};val b=original!!
+        inject(MotionEvent.ACTION_DOWN,b.centerX().toFloat(),b.centerY().toFloat());f.waitFor("Bubble starts voice"){f.microphone}
+        inject(MotionEvent.ACTION_MOVE,b.centerX()+30f,b.centerY()+30f);Thread.sleep(250)
+        assertTrue("Drift in talk area must not release microphone",f.microphone)
+        f.main{assertEquals("Drift must not drag bubble",b,PxService.overlayRectForTest())}
+        inject(MotionEvent.ACTION_UP,b.centerX()+30f,b.centerY()+30f);f.waitFor("Bubble release stops"){!f.microphone}
+        val starts=f.enabled.get()
+        inject(MotionEvent.ACTION_DOWN,b.centerX().toFloat(),b.top+5f)
+        inject(MotionEvent.ACTION_MOVE,b.centerX().toFloat(),b.top+65f)
+        inject(MotionEvent.ACTION_UP,b.centerX().toFloat(),b.top+65f)
+        f.main{assertNotEquals("Header moves bubble",b,PxService.overlayRectForTest())}
+        assertEquals("Dragging header must not transmit",starts,f.enabled.get());assertFalse(f.microphone)
+    }
     private fun fixture(run:(Fixture)->Unit){val f=Fixture();try{f.setup();run(f)}finally{f.cleanup()}}
     private class Fixture {
         val inst=InstrumentationRegistry.getInstrumentation();val context=inst.targetContext
