@@ -18,6 +18,46 @@ import java.io.File
 class SafetyCameraTest {
     @Test fun visibleStartBackgroundCaptureAndStopProducePrivateSilentVideo()=capture(false)
     @Test fun jdStartsWithoutOpeningControlsAndRecordsFramesWhileScreenIsOff()=capture(true)
+    @Test fun segmentsContinueWithScreenOffAndExplicitStopNeverRestarts() {
+        val inst=InstrumentationRegistry.getInstrumentation();val context=inst.targetContext
+        fun shell(command:String)=ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(command)).use{it.readBytes()}
+        fun waitFor(message:String,condition:()->Boolean){val end=android.os.SystemClock.elapsedRealtime()+20000;while(!condition()&&android.os.SystemClock.elapsedRealtime()<end)Thread.sleep(100);assertTrue(message+": "+SafetyCameraService.failureReason,condition())}
+        shell("pm grant ${context.packageName} android.permission.CAMERA")
+        if(android.os.Build.VERSION.SDK_INT>=33)shell("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS")
+        val folder=File(context.filesDir,"safety-videos");val before=folder.listFiles().orEmpty().map{it.name}.toSet()
+        var activity:Activity?=null
+        fun views(v:View):List<View> = listOf(v)+if(v is ViewGroup)(0 until v.childCount).flatMap{views(v.getChildAt(it))}else emptyList()
+        try {
+            SafetyCameraService.segmentDurationForTests=4000
+            activity=inst.startActivitySync(Intent(context,SafetyCameraActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            inst.waitForIdleSync()
+            inst.runOnMainSync{views(activity!!.window.decorView).filterIsInstance<Button>().first{it.text=="Iniciar gravação"}.performClick()}
+            waitFor("Initial recording starts"){SafetyCameraService.recording}
+            val initialStart=SafetyCameraService.recordingStartedAt
+            shell("input keyevent KEYCODE_SLEEP")
+            waitFor("Second file starts with screen locked"){SafetyCameraService.completedSegments>=1&&SafetyCameraService.recordingStartedAt>initialStart}
+            assertFalse(context.getSystemService(android.os.PowerManager::class.java).isInteractive)
+            assertTrue(context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.any{it.id==741})
+            Thread.sleep(1800)
+            SafetyCameraControls.openOrStop(context)
+            waitFor("Explicit stop ends the session"){!SafetyCameraService.recording}
+            inst.waitForIdleSync()
+            val saved=folder.listFiles().orEmpty().filter{it.name !in before}
+            assertTrue("Both segments are preserved",saved.size>=2)
+            for(video in saved){
+                val extractor=MediaExtractor()
+                try{extractor.setDataSource(video.absolutePath);assertEquals(1,extractor.trackCount);assertTrue(extractor.getTrackFormat(0).getString("mime")!!.startsWith("video/"));extractor.selectTrack(0);var frames=0;while(extractor.sampleTime>=0){frames++;if(!extractor.advance())break};assertTrue("Each saved segment contains real video frames",frames>=5)}finally{extractor.release()}
+            }
+            Thread.sleep(4800)
+            assertFalse("Manual stop must never restart camera",SafetyCameraService.recording)
+            assertEquals(saved.map{it.name}.toSet(),folder.listFiles().orEmpty().filter{it.name !in before}.map{it.name}.toSet())
+        } finally {
+            SafetyCameraService.segmentDurationForTests=null
+            shell("input keyevent KEYCODE_WAKEUP");shell("wm dismiss-keyguard")
+            inst.runOnMainSync{context.stopService(Intent(context,SafetyCameraService::class.java));activity?.finish()}
+            inst.waitForIdleSync();folder.listFiles().orEmpty().filter{it.name !in before}.forEach{it.delete()}
+        }
+    }
     private fun capture(fromJd:Boolean) {
         val inst=InstrumentationRegistry.getInstrumentation()
         val context=inst.targetContext
