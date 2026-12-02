@@ -15,7 +15,7 @@ class HourlyDurationTest {
         }
     }
     @Test fun wholeAndDecimalHoursAreNotLost() {
-        for(pkg in apps)for((duration,total)in listOf("1 h" to 65.0,"2 horas" to 125.0,"1,5 h" to 95.0)){
+        for(pkg in apps)for((duration,total)in listOf("1 h" to 65.0,"2 horas" to 125.0,"1,5 h" to 95.0,"1000000 h" to 60000005.0)){
             val offer=OfferTextParser.parse("R$ 65,00\n5 min (1 km)\n$duration (40 km)\nAceitar",pkg)!!
             assertEquals(total,offer.minutes,.000001)
         }

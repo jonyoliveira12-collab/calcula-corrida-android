@@ -125,7 +125,7 @@ object OfferTextParser {
             val remainder=match.groupValues[2].takeIf{it.isNotEmpty()}?.let(::toNumber)?:0.0
             val minutes=(hours?:Double.NaN)*60.0+remainder
             if(hours==null||!minutes.isFinite()||minutes<=0||remainder>=60){valid=false;match.value}
-            else minutes.toString()+" min"
+            else java.math.BigDecimal.valueOf(minutes).stripTrailingZeros().toPlainString()+" min"
         }
         return normalized.takeIf{valid}
     }
