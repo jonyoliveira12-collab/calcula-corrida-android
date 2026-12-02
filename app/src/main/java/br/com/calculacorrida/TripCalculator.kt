@@ -33,15 +33,19 @@ object TripCalculator {
         minPassengerRating: Double = 4.80,
         goodPassengerRating: Double = 4.90
     ): TripResult? {
-        if (listOf(fare, pickupKm, tripKm, minutes, badPerKm, goodPerKm, badPerHour, goodPerHour).any { !it.isFinite() }) return null
+        if (listOf(fare, pickupKm, tripKm, minutes, badPerKm, goodPerKm, badPerHour, goodPerHour, minPassengerRating, goodPassengerRating).any { !it.isFinite() }) return null
         if (passengerRating != null && (!passengerRating.isFinite() || passengerRating !in 0.0..5.0)) return null
         if (fare <= 0 || pickupKm < 0 || tripKm <= 0 || minutes <= 0) return null
+        if(badPerKm<0 || goodPerKm<badPerKm || badPerHour<0 || goodPerHour<badPerHour ||
+            minPassengerRating !in 0.0..5.0 || goodPassengerRating !in minPassengerRating..5.0)return null
         val totalKm = pickupKm + tripKm
+        if(!totalKm.isFinite() || totalKm<=0)return null
 
         // Indicadores da faixa usam o percurso total exibido na oferta:
         // distância de chegada ao passageiro + distância da viagem.
         val perKm = fare / totalKm
-        val perHour = fare * 60.0 / minutes
+        val perHour = (fare / minutes) * 60.0
+        if(!perKm.isFinite() || !perHour.isFinite())return null
 
         val lowRating = passengerRating != null && passengerRating < minPassengerRating
         val ratingIsGood = passengerRating == null || passengerRating >= goodPassengerRating
