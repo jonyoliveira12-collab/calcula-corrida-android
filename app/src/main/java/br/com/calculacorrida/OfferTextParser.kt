@@ -112,9 +112,27 @@ object OfferTextParser {
         RegexOption.IGNORE_CASE
     )
 
+    // All route readers below use minutes. Never let an hour component disappear
+    // while minuteRegex successfully parses only the remainder (1 h 20 min -> 20).
+    private val hourDurationRegex=Regex(
+        """(?<![\p{L}0-9.,])([0-9]+(?:[,.][0-9]+)?)\s*(?:horas?\b|h(?:rs?)?(?=\b|[0-9]))(?:\s*(?:e\s+)?([0-9]+(?:[,.][0-9]+)?)\s*min(?:uto)?s?\b)?""",
+        RegexOption.IGNORE_CASE
+    )
+    private fun normalizeHourDurations(text:String):String? {
+        var valid=true
+        val normalized=hourDurationRegex.replace(text){match->
+            val hours=toNumber(match.groupValues[1])
+            val remainder=match.groupValues[2].takeIf{it.isNotEmpty()}?.let(::toNumber)?:0.0
+            val minutes=(hours?:Double.NaN)*60.0+remainder
+            if(hours==null||!minutes.isFinite()||minutes<=0||remainder>=60){valid=false;match.value}
+            else java.math.BigDecimal.valueOf(minutes).stripTrailingZeros().toPlainString()+" min"
+        }
+        return normalized.takeIf{valid}
+    }
+
     fun parse(rawText: String, sourcePackage:String?=null): ParsedOffer? {
         if (rawText.isBlank()) return null
-        val text = Normalizer.normalize(rawText.replace('\u00A0', ' '), Normalizer.Form.NFKC)
+        val text = normalizeHourDurations(Normalizer.normalize(rawText.replace('\u00A0', ' '), Normalizer.Form.NFKC)) ?: return null
         val fare = parseFare(text, sourcePackage) ?: return null
 
         fun km(value: String, unit: String): Double? {

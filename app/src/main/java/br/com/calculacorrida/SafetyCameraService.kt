@@ -100,6 +100,12 @@ class SafetyCameraService : Service() {
                         } catch (error:Exception) { fail(error) }
                     }
                     override fun onConfigureFailed(s:CameraCaptureSession) { if(epoch==generation&&!closing)fail() }
+                    override fun onClosed(s:CameraCaptureSession) {
+                        if(rotating&&!closing&&session===s){
+                            session=null
+                            continueRotation()
+                        }
+                    }
                 },handler) } catch (error:Exception) { fail(error) }
             }
             override fun onDisconnected(device:CameraDevice) { device.close(); if(!closing&&(camera===device||epoch==generation))fail() }
@@ -110,6 +116,7 @@ class SafetyCameraService : Service() {
     }
     private fun fail(error:Throwable?=null) {
         if(closing) return
+        rotating=false
         failureReason=phase+": "+(error?.javaClass?.simpleName?:"camera callback interrupted")
         android.util.Log.e("JDSafetyCamera",failureReason)
         Toast.makeText(this,if(phase=="free storage")"Gravação encerrada: espaço insuficiente. Os vídeos anteriores foram preservados."else"A câmera foi interrompida ou está indisponível. Confira os vídeos salvos antes de iniciar novamente.",Toast.LENGTH_LONG).show()
@@ -117,7 +124,7 @@ class SafetyCameraService : Service() {
     }
     private fun saveSegment(keepCamera:Boolean=false):Boolean {
         generation++
-        runCatching { session?.stopRepeating() };runCatching{session?.abortCaptures()}; runCatching { session?.close() };session=null
+        runCatching { session?.stopRepeating() };runCatching { session?.close() };session=null
         val valid=started&&runCatching { recorder?.stop(); true }.getOrDefault(false)
         if(!keepCamera){val device=camera;camera=null;runCatching { device?.close() }}
         runCatching { recorder?.release() };recorder=null
@@ -128,8 +135,16 @@ class SafetyCameraService : Service() {
     private fun rotateSegment(){
         if(closing||rotating||!started)return
         rotating=true;phase="saving segment"
+        // Drain the old session before reconfiguring its output. Reconfiguring
+        // immediately after abortCaptures races capture-error callbacks on legacy Camera2.
+        val previous=session
+        if(previous==null){continueRotation();return}
+        try{previous.stopRepeating();previous.close()}catch(error:Exception){fail(error)}
+    }
+    private fun continueRotation(){
+        if(closing||!rotating)return
         if(!saveSegment(keepCamera=true)){fail();return}
-        // Keep the foreground camera session and its visible notification alive between files.
+        // Keep the device and visible notification alive while replacing the recorder surface.
         try{openCamera()}catch(error:Exception){fail(error)}
     }
     override fun onDestroy() {
