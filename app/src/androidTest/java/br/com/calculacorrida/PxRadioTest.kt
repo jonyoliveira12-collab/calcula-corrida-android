@@ -90,7 +90,7 @@ class PxRadioTest {
         assertTrue("Parent scrolling must not steal an active hold",f.microphone)
         inject(MotionEvent.ACTION_UP,rect.centerX().toFloat(),rect.bottom+30f);f.waitFor("Release outside stops"){!f.microphone}
         f.main{f.activity!!.finish()};f.activity=null;f.waitFor("Bubble visible"){PxService.overlayVisibleForTest()}
-        var original:android.graphics.Rect?=null;f.main{original=PxService.overlayRectForTest()};val b=original!!
+        f.waitFor("Bubble laid out"){var ready=false;f.main{ready=PxService.overlayRectForTest()?.isEmpty==false};ready};var original:android.graphics.Rect?=null;f.main{original=PxService.overlayRectForTest()};val b=original!!
         inject(MotionEvent.ACTION_DOWN,b.centerX().toFloat(),b.centerY().toFloat());f.waitFor("Bubble starts voice"){f.microphone}
         inject(MotionEvent.ACTION_MOVE,b.centerX()+30f,b.centerY()+30f);Thread.sleep(250)
         assertTrue("Drift in talk area must not release microphone",f.microphone)

@@ -102,8 +102,8 @@ class SafetyCameraService : Service() {
                     override fun onConfigureFailed(s:CameraCaptureSession) { if(epoch==generation&&!closing)fail() }
                 },handler) } catch (error:Exception) { fail(error) }
             }
-            override fun onDisconnected(device:CameraDevice) { device.close(); if(camera===device&&!closing)fail() }
-            override fun onError(device:CameraDevice,error:Int) { device.close(); if(camera===device&&!closing)fail() }
+            override fun onDisconnected(device:CameraDevice) { device.close(); if(!closing&&(camera===device||epoch==generation))fail() }
+            override fun onError(device:CameraDevice,error:Int) { device.close(); if(!closing&&(camera===device||epoch==generation))fail() }
         }
         val existing=camera
         if(existing!=null)listener.onOpened(existing)else manager.openCamera(id,listener,handler)
