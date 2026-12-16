@@ -82,4 +82,21 @@ class OfferReadingStabilizerTest {
         assertNull(reader.observe("uber", 1, offer(), text, 6100, 6100))
         assertNotNull(reader.observe("uber", 1, offer(), text, 6400, 6400))
     }
+    @Test fun partialChangedFareNeedsIndependentEvidenceAndNeverPublishesAnAmount() {
+        val reader = OfferReadingStabilizer()
+        reader.observe("uber", 1, offer(), text, 100, 100)
+        reader.observe("uber", 1, offer(), text, 400, 400)
+        assertFalse(reader.confirmsChangedFare("uber", 1, 80.0, image, 200, 800))
+        assertFalse(reader.confirmsChangedFare("uber", 1, 80.0, image, 800, 900))
+        assertFalse(reader.confirmsChangedFare("uber", 1, 80.0, text, 800, 800))
+        assertFalse(reader.confirmsChangedFare("uber", 1, 80.0, text, 800, 1100))
+        // A complete original offer breaks a suspected fare change.
+        assertNull(reader.observe("uber", 1, offer(), text, 1200, 1200))
+        assertFalse(reader.confirmsChangedFare("uber", 1, 80.0, text, 1500, 1500))
+        assertTrue(reader.confirmsChangedFare("uber", 1, 80.0, text, 1800, 1800))
+        reader.clear("uber")
+        assertNull(reader.observe("uber", 1, offer(80.0), text, 2100, 2100))
+        assertNotNull(reader.observe("uber", 1, offer(80.0), text, 2400, 2400))
+    }
+
 }

@@ -7,7 +7,7 @@ class OfferReadingStabilizer {
     enum class Source { TEXT, IMAGE }
     private data class Candidate(val key: String, val source: Source, val window: Int, val first: Long, var last: Long)
     private data class State(var published: String? = null, var candidate: Candidate? = null,
-                             var latest: Long = Long.MIN_VALUE, var textAt: Long? = null)
+                             var latest: Long = Long.MIN_VALUE, var textAt: Long? = null, var partial: Candidate? = null)
     private val states = mutableMapOf<String, State>()
 
     fun observe(pkg: String, window: Int, offer: OfferTextParser.ParsedOffer,
@@ -19,6 +19,7 @@ class OfferReadingStabilizer {
         if (observedAt <= state.latest) return null
         if (source == Source.IMAGE && state.textAt?.let { now - it <= 1500L } == true) return null
         state.latest = observedAt
+        state.partial = null
         if (source == Source.TEXT) state.textAt = observedAt
         if (state.published == key) {
             state.candidate = null
@@ -35,6 +36,26 @@ class OfferReadingStabilizer {
         state.published = key
         state.candidate = null
         return offer
+    }
+
+    /** A changed fare without a complete route may dismiss, but never calculate, a card. */
+    fun confirmsChangedFare(pkg: String, window: Int, fare: Double, source: Source,
+                            observedAt: Long, now: Long): Boolean {
+        val state = states[pkg] ?: return false
+        val publishedFare = state.published?.substringBefore('|') ?: return false
+        if (observedAt > now || now - observedAt > 2500L || observedAt <= state.latest) return false
+        if (source == Source.IMAGE && state.textAt?.let { now - it <= 1500L } == true) return false
+        val key = String.format(Locale.US, "%.2f", fare)
+        if (key == publishedFare) { state.partial = null; return false }
+        val candidate = state.partial
+        if (candidate == null || candidate.key != key || candidate.source != source ||
+            candidate.window != window || observedAt - candidate.last > 2500L) {
+            state.partial = Candidate(key, source, window, observedAt, observedAt)
+            return false
+        }
+        if (observedAt <= candidate.last) return false
+        candidate.last = observedAt
+        return observedAt - candidate.first >= 180L
     }
 
     fun clear(pkg: String) { states.remove(pkg) }

@@ -469,6 +469,14 @@ class OfferAccessibilityService : AccessibilityService() {
         return hasFare && (hasAction || hasRoute || (driverAppName(pkg)=="99" && IncomingOfferPolicy.hasNinetyNineOfferMarker(text)))
     }
 
+    private fun discardPreviousOfferIfFareChanged(pkg: String, windowId: Int, text: String,
+            source: OfferReadingStabilizer.Source, observedAt: Long) {
+        if (detectedWindows[pkg] != windowId || !looksLikeOffer(pkg, text)) return
+        val fare = OfferTextParser.fareOrNull(text, pkg) ?: return
+        if (offerReadings.confirmsChangedFare(pkg, windowId, fare, source, observedAt,
+                android.os.SystemClock.elapsedRealtime())) forgetOffer(pkg)
+    }
+
     private fun rememberVisibleOffer(pkg:String,windowId:Int) {
         detectedWindows[pkg]=windowId
         lastOfferSeen[pkg]=android.os.SystemClock.elapsedRealtime()
@@ -521,6 +529,7 @@ class OfferAccessibilityService : AccessibilityService() {
             return
         }
         val offer=OfferTextParser.parse(screenText,pkg) ?: run {
+            discardPreviousOfferIfFareChanged(pkg, frame.id, screenText, OfferReadingStabilizer.Source.TEXT, frame.observedAt)
             readerStatus("Conferindo os trechos da oferta antes de calcular")
             requestOfferScreenshot(pkg);return
         }
@@ -762,6 +771,7 @@ class OfferAccessibilityService : AccessibilityService() {
                                     OfferTextParser.parse(recognized,pkg) else null
                                 recognitionStatus(pkg,"Imagem ${image.width}×${image.height} • rotação ${angles[index]} • ${recognized.length} caracteres • oferta=${offer!=null} • ${android.os.SystemClock.elapsedRealtime()-ocrStarted} ms")
                                 if(offer==null) {
+                                    discardPreviousOfferIfFareChanged(pkg, windowId, recognized, OfferReadingStabilizer.Source.IMAGE, requestTime)
                                     val fullUpright=index==1 || (index==0 && !croppedFirst)
                                     // Once a readable full frame shows no offer,
                                     // release OCR for the other app immediately.
