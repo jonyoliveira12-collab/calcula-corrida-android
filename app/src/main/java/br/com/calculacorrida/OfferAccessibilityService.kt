@@ -628,8 +628,20 @@ class OfferAccessibilityService : AccessibilityService() {
                 }.distinctBy{it.first}
                 hiddenAreas=hiddenViews.mapNotNull{(view,_,_)->
                     if(view.width<=0 || view.height<=0)null else {
-                        val location=IntArray(2);view.getLocationOnScreen(location)
-                        CaptureArea(location[0],location[1],location[0]+view.width,location[1]+view.height)
+                        // Match the actual window, not client coordinates that can
+                        // differ by decoration/inset pixels. Only our known views
+                        // are hidden; foreign and unrelated app windows stay blocked.
+                        val ownWindowId=runCatching {
+                            val node=view.createAccessibilityNodeInfo()
+                            try { node.windowId } finally { node.recycle() }
+                        }.getOrNull()
+                        val surface=captureSurfaces.firstOrNull {
+                            it.id==ownWindowId && it.owner==packageName && it.kind==3
+                        }
+                        if(surface!=null)surface.area else {
+                            val location=IntArray(2);view.getLocationOnScreen(location)
+                            CaptureArea(location[0],location[1],location[0]+view.width,location[1]+view.height)
+                        }
                     }
                 }.toSet()
                 val source=captureSurfaces.firstOrNull{it.id==windowId && it.owner==pkg}
@@ -695,7 +707,7 @@ class OfferAccessibilityService : AccessibilityService() {
                             // OCR has its own deadline. A slow recognition must
                             // never be mistaken for a missing screenshot callback.
                             readerHandler.postDelayed({if(current() && screenshotInProgress)finish("Reconhecimento demorou; repetindo leitura")},30000L)
-                            recognizeCaptured(pkg,windowId,bounds,offerImage,requestTime)
+                            recognizeCaptured(pkg,windowId,bounds,offerImage,requestTime,wholeWindow=!display || displayRegion==bounds)
                         }
                     }
                     override fun onFailure(errorCode:Int) {
@@ -746,7 +758,7 @@ class OfferAccessibilityService : AccessibilityService() {
         return image
     }
 
-    private fun recognizeCaptured(pkg:String,windowId:Int,bounds:Rect,captured:Bitmap,requestTime:Long,index:Int=0) {
+    private fun recognizeCaptured(pkg:String,windowId:Int,bounds:Rect,captured:Bitmap,requestTime:Long,index:Int=0,wholeWindow:Boolean=true) {
         val angles=intArrayOf(0,0,90,270,180)
         val fullApp=bounds.width()>=resources.displayMetrics.widthPixels*.85 && bounds.height()>=resources.displayMetrics.heightPixels*.85
         val croppedFirst=index==0 && fullApp
@@ -779,7 +791,7 @@ class OfferAccessibilityService : AccessibilityService() {
                                 recognitionStatus(pkg,"Imagem ${image.width}×${image.height} • rotação ${angles[index]} • ${recognized.length} caracteres • oferta=${offer!=null} • ${android.os.SystemClock.elapsedRealtime()-ocrStarted} ms")
                                 if(offer==null) {
                                     discardPreviousOfferIfFareChanged(pkg, windowId, recognized, OfferReadingStabilizer.Source.IMAGE, requestTime)
-                                    val fullUpright=index==1 || (index==0 && !croppedFirst)
+                                    val fullUpright=wholeWindow && (index==1 || (index==0 && !croppedFirst))
                                     // Once a readable full frame shows no offer,
                                     // release OCR for the other app immediately.
                                     // A later independent frame must confirm it.
@@ -791,7 +803,7 @@ class OfferAccessibilityService : AccessibilityService() {
                                     (Regex("""(?i)\d+\s*(?:min|km)\b|aceitar|escolher|confirmar|interesse""").containsMatchIn(recognized))
                                 if(offer==null && index<angles.lastIndex && (fullFallback || index>1 || OfferCapturePolicy.needsRotationRetry(recognized))) {
                                     retry=true
-                                    recognizeCaptured(pkg,windowId,bounds,captured,requestTime,if(index==0 && !croppedFirst)2 else index+1)
+                                    recognizeCaptured(pkg,windowId,bounds,captured,requestTime,if(index==0 && !croppedFirst)2 else index+1,wholeWindow)
                                     return@addOnSuccessListener
                                 }
                                 if (offer == null) {
