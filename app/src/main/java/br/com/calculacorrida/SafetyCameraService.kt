@@ -49,24 +49,35 @@ class SafetyCameraService : Service() {
         if(recorder!=null||requested) return START_NOT_STICKY
         try {
             failureReason="";completedSegments=0
-            phase="audio permission"
             withAudio=intent.getBooleanExtra(SafetyCameraAudio.EXTRA_AUDIO,false)
-            if(withAudio){
-                check(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED){"Microphone permission required"}
-                if(PxService.status.value.active){phase="PX microphone conflict";error("PX microphone in use")}
-                if(audioManager.mode==android.media.AudioManager.MODE_IN_CALL || audioManager.mode==android.media.AudioManager.MODE_IN_COMMUNICATION){phase="microphone interrupted";error("Communication microphone in use")}
-                usesMicrophone=true
-            }
             requested=true
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("safety_camera","Câmera de segurança",NotificationManager.IMPORTANCE_LOW))
             val stop=PendingIntent.getService(this,0,Intent(this,SafetyCameraService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
             val open=PendingIntent.getActivity(this,0,Intent(this,SafetyCameraActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
             val builder=Notification.Builder(this,"safety_camera").setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setContentTitle("JD • Câmera de segurança ativa").setContentText(if(withAudio)"Vídeo com áudio. Toque em Parar para salvar." else "Vídeo sem áudio. Toque em Parar para salvar.")
+                .setContentTitle("JD • Preparando câmera").setContentText("Conferindo permissões e disponibilidade.")
                 .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null,"Parar e salvar",stop).build())
             if(Build.VERSION.SDK_INT>=31)builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-            val notification=builder.build()
+            // Honor startForegroundService even when a race invalidated the UI
+            // checks. No camera/microphone is opened during this short preflight.
+            val preparing=builder.build()
+            if(Build.VERSION.SDK_INT>=34)startForeground(741,preparing,ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+            else if(Build.VERSION.SDK_INT>=29)startForeground(741,preparing,0)
+            else startForeground(741,preparing)
+            phase="audio permission"
+            if(withAudio){
+                check(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED){"Microphone permission required"}
+                if(PxService.status.value.active){phase="PX microphone conflict";error("PX microphone in use")}
+                if(audioManager.mode==android.media.AudioManager.MODE_IN_CALL || audioManager.mode==android.media.AudioManager.MODE_IN_COMMUNICATION){phase="microphone interrupted";error("Communication microphone in use")}
+            }
+            phase="camera permission"
+            check(checkSelfPermission(android.Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED){"Camera permission required"}
+            phase="notifications"
+            check(manager.areNotificationsEnabled() && manager.getNotificationChannel("safety_camera")?.importance!=NotificationManager.IMPORTANCE_NONE){"Visible camera notification required"}
+            usesMicrophone=withAudio
+            val notification=builder.setContentTitle("JD • Câmera de segurança ativa")
+                .setContentText(if(withAudio)"Vídeo com áudio. Toque em Parar para salvar." else "Vídeo sem áudio. Toque em Parar para salvar.").build()
             if(Build.VERSION.SDK_INT>=29) startForeground(741,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or (if(withAudio)ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)) else startForeground(741,notification)
             wakeLock=(getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"JHONDRIVER:SafetyCamera").apply{
                 setReferenceCounted(false);acquire(16*60*1000L)
@@ -152,7 +163,7 @@ class SafetyCameraService : Service() {
         rotating=false
         failureReason=phase+": "+(error?.javaClass?.simpleName?:"camera callback interrupted")
         android.util.Log.e("JDSafetyCamera",failureReason)
-        Toast.makeText(this,if(phase=="microphone interrupted")"O microfone está em uso ou foi interrompido. A gravação com áudio foi encerrada; confira os vídeos salvos." else if(phase=="audio permission"||phase=="PX microphone conflict")"O áudio não iniciou. Autorize o microfone e saia do PX para gravar com som." else if(phase=="free storage")"Gravação encerrada: espaço insuficiente. Os vídeos anteriores foram preservados."else"A câmera foi interrompida ou está indisponível. Confira os vídeos salvos antes de iniciar novamente.",Toast.LENGTH_LONG).show()
+        Toast.makeText(this,if(phase=="microphone interrupted")"O microfone está em uso ou foi interrompido. A gravação com áudio foi encerrada; confira os vídeos salvos." else if(phase=="audio permission"||phase=="PX microphone conflict")"O áudio não iniciou. Autorize o microfone e saia do PX para gravar com som." else if(phase=="camera permission")"Autorize a câmera para iniciar a gravação." else if(phase=="notifications")"Ative as notificações da câmera do JD para gravar com aviso visível." else if(phase=="free storage")"Gravação encerrada: espaço insuficiente. Os vídeos anteriores foram preservados."else"A câmera foi interrompida ou está indisponível. Confira os vídeos salvos antes de iniciar novamente.",Toast.LENGTH_LONG).show()
         stopSelf()
     }
     private fun saveSegment(keepCamera:Boolean=false):Boolean {
