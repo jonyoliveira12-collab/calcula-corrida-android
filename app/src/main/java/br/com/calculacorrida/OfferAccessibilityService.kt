@@ -910,8 +910,14 @@ class OfferAccessibilityService : AccessibilityService() {
             // app's OCR. Only the first confirmation gets priority, so an
             // unreadable/partial frame cannot starve the other visible apps.
             val missing = missingOffers[it]
-            if (missing != null && missing.samples == 1 &&
-                android.os.SystemClock.elapsedRealtime() - missing.since < 15_000L) 0 else 1
+            val now = android.os.SystemClock.elapsedRealtime()
+            when {
+                missing != null && missing.samples == 1 && now - missing.since < 15_000L -> 0
+                // Finish the second fresh capture before a slow blank window
+                // from another app can consume the confirmation interval.
+                offerReadings.pendingImageWindow(it, now) != null -> 1
+                else -> 2
+            }
         }.thenBy { lastCaptureByPackage[it] ?: 0L })
     private val lastCaptureByPackage=mutableMapOf<String,Long>()
     private val lastCaptureByWindow=mutableMapOf<Pair<String,Int>,Long>()
