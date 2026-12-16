@@ -19,6 +19,7 @@ class SafetyCameraActivity : Activity() {
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var waiting=false
     private var requestedAudio=false
+    private var renderedRecording=false
     private val colors by lazy { AppAppearance.palette(this) }
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
     private fun text(value:String,size:Int,color:Int=colors.text,bold:Boolean=false)=TextView(this).apply {
@@ -43,6 +44,7 @@ class SafetyCameraActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         AppAppearance.apply(this);super.onCreate(state);AppAppearance.styleWindow(this)
         requestedAudio=state?.getBoolean(SafetyCameraAudio.EXTRA_AUDIO)?:SafetyCameraAudio.enabled(this)
+        renderedRecording=SafetyCameraService.recording
         val outer=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setBackgroundColor(colors.background);setPadding(dp(20),dp(12),dp(20),dp(28)) }
         val page=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         outer.gravity=Gravity.CENTER_HORIZONTAL
@@ -75,9 +77,12 @@ class SafetyCameraActivity : Activity() {
         },LinearLayout.LayoutParams(-1,dp(52)))
         controls.addView(text("Com áudio, o microfone fica reservado para a câmera. Para usar o PX, grave sem áudio. A opção vale para a próxima gravação.",12,colors.muted))
         space(controls,24)
-        controls.addView(button(if(SafetyCameraService.recording)"Parar e salvar vídeo" else "Iniciar gravação",true) {
-            if(SafetyCameraService.recording) { stopService(Intent(this,SafetyCameraService::class.java));finish() }
+        controls.addView(button(if(renderedRecording)"Parar e salvar vídeo" else "Iniciar gravação",true) {
+            // Keep the action consistent with its label if capture ended in
+            // the background. A stale STOP control must never start a new clip.
+            if(renderedRecording) { stopService(Intent(this,SafetyCameraService::class.java));finish() }
             else {
+                if(SafetyCameraService.recording){finish();return@button}
                 requestedAudio=SafetyCameraAudio.enabled(this)
                 if(requestedAudio&&PxService.status.value.active){Toast.makeText(this,SafetyCameraAudio.PX_CONFLICT,Toast.LENGTH_LONG).show();return@button}
                 val required=mutableListOf(Manifest.permission.CAMERA)
@@ -124,6 +129,10 @@ class SafetyCameraActivity : Activity() {
             val bars=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             view.setPadding(dp(20)+bars.left,dp(12)+bars.top,dp(20)+bars.right,dp(28)+bars.bottom);insets
         }
+    }
+    override fun onResume(){
+        super.onResume()
+        if(!waiting && renderedRecording!=SafetyCameraService.recording)recreate()
     }
     private fun videoActions(file:File) {
         android.app.AlertDialog.Builder(this).setTitle("Vídeo de segurança")

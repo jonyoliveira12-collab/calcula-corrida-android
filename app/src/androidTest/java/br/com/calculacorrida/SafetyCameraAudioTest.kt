@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Switch
+import android.widget.Button
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -55,12 +56,20 @@ class SafetyCameraAudioTest {
             waitFor("Audio sessions continue into consecutive files while locked"){SafetyCameraService.completedSegments>=2 && SafetyCameraService.recordingStartedAt>secondStart}
             assertFalse(context.getSystemService(android.os.PowerManager::class.java).isInteractive)
             Thread.sleep(1800)
+            shell("input keyevent KEYCODE_WAKEUP");shell("wm dismiss-keyguard")
+            activity=inst.startActivitySync(Intent(context,SafetyCameraActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));inst.waitForIdleSync()
             SafetyCameraControls.openOrStop(context)
             waitFor("JD stop releases both camera and microphone"){!SafetyCameraService.recording && !SafetyCameraService.usesMicrophone}
             inst.waitForIdleSync()
+            inst.runOnMainSync{
+                views(activity!!.window.decorView).filterIsInstance<Button>().first{it.text=="Parar e salvar vídeo"}.performClick()
+            }
+            Thread.sleep(700)
+            assertFalse("A stale STOP control never restarts microphone capture",SafetyCameraService.recording || SafetyCameraService.usesMicrophone)
             val saved=folder.listFiles().orEmpty().filter{it.name !in before}
             assertTrue("Consecutive audio/video clips are saved",saved.size>=3)
-            for(video in saved){
+            val chronological=saved.sortedBy{it.lastModified()}
+            for((clipIndex,video) in chronological.withIndex()){
                 val extractor=MediaExtractor()
                 try {
                     extractor.setDataSource(video.absolutePath)
@@ -71,7 +80,11 @@ class SafetyCameraAudioTest {
                     for(track in listOf(audio.value,image.value)){
                         extractor.selectTrack(track);extractor.seekTo(0,MediaExtractor.SEEK_TO_CLOSEST_SYNC)
                         var samples=0;while(extractor.sampleTime>=0){samples++;if(!extractor.advance())break}
-                        assertTrue("Every saved track contains encoded samples",samples>=5)
+                        // Explicit stop may land just after a fresh segment starts.
+                        // Full segments must contain sustained media; the last must
+                        // still contain actual encoded audio/video, not only metadata.
+                        val minimum=if(clipIndex<chronological.lastIndex)5 else 1
+                        assertTrue("Every saved track contains encoded samples",samples>=minimum)
                         extractor.unselectTrack(track)
                     }
                 } finally {extractor.release()}
