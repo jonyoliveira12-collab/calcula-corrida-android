@@ -1,0 +1,13 @@
+# Estabilidade das leituras — 0.9.12
+
+Texto acessível e OCR passam pela mesma confirmação por aplicativo. Duas observações independentes, separadas por pelo menos 180 ms, devem concordar antes de publicar um novo valor. Repetir o mesmo snapshot ou girar a mesma imagem não conta como nova confirmação. Na prática, o texto costuma confirmar no próximo ciclo de leitura; OCR depende de uma segunda captura.
+
+Callbacks de imagens anteriores à última leitura completa são descartados. Texto completo recente tem preferência sobre OCR por 1,5 segundo; quando o texto fica incompleto, duas novas imagens podem assumir a leitura. Trocar a janela ou a origem reinicia a confirmação. Oscilações isoladas não substituem valores já confirmados.
+
+A identidade financeira usa valor, distância TOTAL e duração TOTAL. Variações em endereços, nota ou distribuição dos trechos não refazem os cálculos nem duplicam registros quando os totais concordam. Ofertas encerradas, pausa e troca de perfil limpam a confirmação.
+
+As fórmulas e os limites de ganho permanecem os mesmos. Não se introduz teto artificial de ganho. A confirmação reduz oscilações; não prova a correção de uma leitura errada que se repete de forma consistente. Casos reais ainda precisam ser conferidos com a oferta original.
+
+## Verificação
+
+Testes unitários cobrem os quatro aplicativos, snapshots repetidos, OCR antigo, prioridade de texto, OCR exclusivo, janelas independentes, mudanças reais, metadados e limpeza de estado. A suíte existente cobre interpretação e cálculos. As regressões Android verificam interface, PX e câmera. Resultados definitivos ficam no relatório da versão publicada.

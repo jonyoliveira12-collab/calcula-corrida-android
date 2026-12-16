@@ -1,7 +1,7 @@
-name: Verify PX volume messages and connection recovery
+name: Verify stable offer readings and native regressions
 on:
   push:
-    branches: [fix/hourly-duration-readings]
+    branches: [fix/offer-value-stability]
   workflow_dispatch:
 permissions:
   contents: read
