@@ -13,7 +13,8 @@ class OfferReadingStabilizer {
     fun observe(pkg: String, window: Int, offer: OfferTextParser.ParsedOffer,
                 source: Source, observedAt: Long, now: Long): OfferTextParser.ParsedOffer? {
         if (observedAt > now || now - observedAt > 2500L) return null
-        val key = financialKey(offer)
+        val passengerRating = offer.passengerRating?.replace(',', '.')?.toDoubleOrNull()
+        val key = financialKey(offer) + "|" + (passengerRating?.let { String.format(Locale.US, "%.2f", it) } ?: "")
         val state = states.getOrPut(pkg) { State() }
         // A delayed OCR callback cannot overwrite a newer complete text snapshot.
         if (observedAt <= state.latest) return null

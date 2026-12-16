@@ -99,4 +99,17 @@ class OfferReadingStabilizerTest {
         assertNotNull(reader.observe("uber", 1, offer(80.0), text, 2400, 2400))
     }
 
+    @Test fun laterPassengerRatingIsConfirmedWithoutChangingTheFinancialIdentity() {
+        val reader = OfferReadingStabilizer()
+        val initial = offer().copy(passengerRating = null)
+        reader.observe("uber", 1, initial, text, 100, 100)
+        reader.observe("uber", 1, initial, text, 400, 400)
+        val rated = initial.copy(passengerRating = "4.40")
+        assertNull(reader.observe("uber", 1, rated, text, 700, 700))
+        val confirmed = reader.observe("uber", 1, rated, text, 1000, 1000)!!
+        assertEquals(OfferReadingStabilizer.financialKey(initial), OfferReadingStabilizer.financialKey(confirmed))
+        assertEquals(Rating.BAD, TripCalculator.calculate(confirmed.fare, confirmed.pickupKm,
+            confirmed.tripKm, confirmed.minutes, passengerRating = confirmed.passengerRating!!.toDouble())!!.rating)
+    }
+
 }

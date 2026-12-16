@@ -543,10 +543,11 @@ class OfferAccessibilityService : AccessibilityService() {
         if (acceptedOfferSignatures[pkg] == signature) { hideOverlay(pkg); return }
         val confirmed = offerReadings.observe(pkg, windowId, offer, source, observedAt,
             android.os.SystemClock.elapsedRealtime()) ?: return
+        val financialChange = acceptedSignatures[pkg] != signature
         acceptedOfferSignatures.remove(pkg)
         acceptedSignatures[pkg] = signature
         rememberVisibleOffer(pkg, windowId)
-        calculateAndShow(confirmed, anchor, pkg)
+        calculateAndShow(confirmed, anchor, pkg, financialChange)
     }
 
     // Alguns cartões da Uber/99 são desenhados como imagem e não aparecem na árvore
@@ -859,7 +860,7 @@ class OfferAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun calculateAndShow(offer: OfferTextParser.ParsedOffer, anchor: Rect?, sourcePackage: String) {
+    private fun calculateAndShow(offer: OfferTextParser.ParsedOffer, anchor: Rect?, sourcePackage: String, financialChange: Boolean = true) {
         if(!readingEnabled())return
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
         val result = TripCalculator.calculate(
@@ -875,6 +876,13 @@ class OfferAccessibilityService : AccessibilityService() {
         readerStatus("Oferta detectada em ${driverAppName(sourcePackage)}")
         prefs.edit().putLong("reader_last_detection",System.currentTimeMillis()).apply()
         // Salva cada oferta analisada no relatório da Jornada, sem duplicar eventos repetidos.
+        if (!financialChange) {
+            // A newly confirmed passenger rating can change the traffic light,
+            // while the same money must not be recorded or announced again.
+            displayedOffers[sourcePackage] = DisplayedOffer(result, offer)
+            overlays[sourcePackage]?.let { renderTag(it, result, offer, sourcePackage) }
+            return
+        }
         JourneyStore.record(this, offer, result, sourcePackage)
         showOffer(result, offer, anchor, sourcePackage)
         val label = when(result.rating) {

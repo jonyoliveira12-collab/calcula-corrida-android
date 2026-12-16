@@ -4,7 +4,7 @@ Texto acessível e OCR passam pela mesma confirmação por aplicativo. Duas obse
 
 Callbacks de imagens anteriores à última leitura completa são descartados. Texto completo recente tem preferência sobre OCR por 1,5 segundo; quando o texto fica incompleto, duas novas imagens podem assumir a leitura. Trocar a janela ou a origem reinicia a confirmação. Oscilações isoladas não substituem valores já confirmados. Um novo preço sem percurso completo precisa de duas observações independentes para retirar o cartão anterior; nunca é usado para calcular um percurso incompleto.
 
-A identidade financeira usa valor, distância TOTAL e duração TOTAL. Variações em endereços, nota ou distribuição dos trechos não refazem os cálculos nem duplicam registros quando os totais concordam. Ofertas encerradas, pausa e troca de perfil limpam a confirmação.
+A identidade financeira usa valor, distância TOTAL e duração TOTAL. Variações em endereços ou distribuição dos trechos não duplicam cálculos quando os totais concordam. Uma nota do passageiro identificada depois precisa de confirmação para atualizar o semáforo, sem gravar outra oferta ou repetir o anúncio financeiro. Ofertas encerradas, pausa e troca de perfil limpam a confirmação.
 
 As fórmulas e os limites de ganho permanecem os mesmos. Não se introduz teto artificial de ganho. A confirmação reduz oscilações; não prova a correção de uma leitura errada que se repete de forma consistente. Casos reais ainda precisam ser conferidos com a oferta original.
 
