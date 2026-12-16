@@ -31,6 +31,7 @@ class SafetyCameraService : Service() {
     private var generation=0L
     private var requested=false
     private var withAudio=false
+    private val audioSource get()=if(Build.VERSION.SDK_INT>=30)MediaRecorder.AudioSource.CAMCORDER else MediaRecorder.AudioSource.MIC
     private val audioManager by lazy { getSystemService(android.media.AudioManager::class.java) }
     private val audioCallback=object:android.media.AudioManager.AudioRecordingCallback(){
         override fun onRecordingConfigChanged(configs:MutableList<android.media.AudioRecordingConfiguration>){checkAudioCapture(configs)}
@@ -38,7 +39,7 @@ class SafetyCameraService : Service() {
     private fun checkAudioCapture(configs:List<android.media.AudioRecordingConfiguration> = audioManager.activeRecordingConfigurations){
         if(closing||!withAudio||!started)return
         val inCall=audioManager.mode==android.media.AudioManager.MODE_IN_CALL || audioManager.mode==android.media.AudioManager.MODE_IN_COMMUNICATION
-        val silenced=Build.VERSION.SDK_INT>=29 && configs.any{it.clientAudioSource==MediaRecorder.AudioSource.CAMCORDER && it.isClientSilenced}
+        val silenced=Build.VERSION.SDK_INT>=29 && configs.any{it.clientAudioSource==audioSource && it.isClientSilenced}
         if(inCall||silenced){phase="microphone interrupted";fail()}
     }
     override fun onBind(intent:Intent?) : IBinder? = null
@@ -91,7 +92,12 @@ class SafetyCameraService : Service() {
         file=File(filesDir,"safety-videos").apply { mkdirs() }.let { File(it,"JD-${System.currentTimeMillis()}.mp4") }
         val r=if(Build.VERSION.SDK_INT>=31) MediaRecorder(this) else MediaRecorder()
         recorder=r
-        if(withAudio)r.setAudioSource(MediaRecorder.AudioSource.CAMCORDER)
+        if(withAudio){
+            r.setAudioSource(audioSource)
+            // Do not let a background camera take priority over another app's
+            // visible recording UI. Android's camera/microphone indicators remain on.
+            if(Build.VERSION.SDK_INT>=30)r.setPrivacySensitive(false)
+        }
         r.setVideoSource(MediaRecorder.VideoSource.SURFACE)
         r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         r.setOutputFile(file!!.absolutePath)

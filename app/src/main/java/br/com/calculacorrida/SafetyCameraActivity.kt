@@ -42,7 +42,7 @@ class SafetyCameraActivity : Activity() {
     }
     override fun onCreate(state: Bundle?) {
         AppAppearance.apply(this);super.onCreate(state);AppAppearance.styleWindow(this)
-        requestedAudio=state?.getBoolean(SafetyCameraAudio.EXTRA_AUDIO)?:false
+        requestedAudio=state?.getBoolean(SafetyCameraAudio.EXTRA_AUDIO)?:SafetyCameraAudio.enabled(this)
         val outer=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setBackgroundColor(colors.background);setPadding(dp(20),dp(12),dp(20),dp(28)) }
         val page=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         outer.gravity=Gravity.CENTER_HORIZONTAL
