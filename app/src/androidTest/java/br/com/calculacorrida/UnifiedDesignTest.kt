@@ -28,7 +28,7 @@ class UnifiedDesignTest {
         fun launch(type:Class<out Activity>){activity=inst.startActivitySync(Intent(context,type).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));inst.waitForIdleSync()}
         fun close(){inst.runOnMainSync{activity?.finish()};inst.waitForIdleSync();activity=null}
         fun tab(name:String){inst.runOnMainSync{views(activity!!.window.decorView).first{it.contentDescription?.toString()==name && it.isClickable}.performClick()};inst.waitForIdleSync()}
-        fun screen(name:String){inst.waitForIdleSync();Thread.sleep(350);val image=inst.uiAutomation.takeScreenshot()!!;val dir=java.io.File(context.filesDir,"screenshots").apply{mkdirs()};java.io.File(dir,name).outputStream().use{image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)};image.recycle()}
+        fun screen(name:String){DashboardCapture.save(activity!!,java.io.File(context.filesDir,"screenshots/$name"))}
         try {
             context.getSharedPreferences("settings",0).edit().putBoolean("notification_permission_asked",true).putBoolean("card_neon_animated",false).commit()
             val now=System.currentTimeMillis()
@@ -51,6 +51,12 @@ class UnifiedDesignTest {
                 screen("app-settings-$theme.png")
                 tab("Metas");screen("app-limits-$theme.png")
                 tab("Histórico");screen("app-history-$theme.png");close()
+                launch(SafetyCameraActivity::class.java)
+                inst.runOnMainSync {
+                    assertTrue(labels().any{it.text.toString()=="Iniciar gravação" && it.isClickable})
+                    assertTrue(labels().any{it.text.toString()=="Seus vídeos"})
+                }
+                screen("app-camera-$theme.png");close()
                 launch(CardStyleActivity::class.java);screen("app-tag-$theme.png");close()
                 launch(HelpSupportActivity::class.java);screen("app-support-$theme.png");close()
                 // No auth request: clear only the disposable local test session to show the entry screen.
@@ -71,6 +77,7 @@ class UnifiedDesignTest {
                     }
                 }
                 close()
+                launch(SafetyCameraActivity::class.java);screen("app-camera-tablet-$theme.png");close()
             }
         } finally {
             close();shell("wm size reset");shell("wm density reset")

@@ -93,7 +93,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = rounded(panel,22,border)
+            background = DriverPremium.surface(this@MainActivity)
             gravity = Gravity.CENTER_VERTICAL
             elevation = dp(1).toFloat()
         }
@@ -110,10 +110,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, 0, 0)
             addView(label("JHONDRIVER", if(resources.configuration.screenWidthDp>=600)26f else 22f, white, true).apply {
-                typeface=Typeface.create("sans-serif-condensed",Typeface.BOLD_ITALIC)
+                typeface=Typeface.create("sans-serif",Typeface.BOLD)
+                maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(14,if(resources.configuration.screenWidthDp>=600)26 else 22,1,android.util.TypedValue.COMPLEX_UNIT_SP)
                 text=android.text.SpannableString("JHONDRIVER").apply{setSpan(android.text.style.ForegroundColorSpan(brandGold),0,4,0)}
             })
-            addView(label("INTELIGÊNCIA PARA CADA PERCURSO", 9f, brandGold, true))
+            addView(label("INTELIGÊNCIA EM CADA PERCURSO", 9f, brandGold, true).apply{maxLines=1;visibility=if(resources.configuration.screenWidthDp<360)View.GONE else View.VISIBLE;setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
             addView(label("Versão ${packageManager.getPackageInfo(packageName,0).versionName}", 9f, brandGold, false))
         }
         brandRow.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -137,12 +138,7 @@ class MainActivity : Activity() {
         header.addView(brandRow)
         root.addView(header,LinearLayout.LayoutParams(-1,dp(if(resources.configuration.screenWidthDp>=600)84 else 76)))
         if(colors.theme=="holiday") root.addView(SeasonalHeaderView(this),LinearLayout.LayoutParams(-1,dp(28)))
-        root.addView(TextView(this).apply {
-            text="EM BREVE • Mensal R$ 10,00 • Trimestral R$ 25,00 • Anual R$ 90,00     ✦     SUPORTE: (41) 99597-6826 • gbrigante71@gmail.com     ✦     Novidades e próximas atualizações do JHONDRIVER     ✦     "
-            textSize=12f;setTextColor(gold);setSingleLine(true);ellipsize=android.text.TextUtils.TruncateAt.MARQUEE;marqueeRepeatLimit=-1;isSelected=true
-            setPadding(dp(10),dp(7),dp(10),dp(7));background=rounded(panel,10,border)
-            contentDescription="Em breve: mensal dez reais, trimestral vinte e cinco reais e anual noventa reais. Suporte: 41 99597-6826, gbrigante71@gmail.com."
-        },LinearLayout.LayoutParams(-1,dp(34)).apply {topMargin=dp(6)})
+
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -176,6 +172,10 @@ class MainActivity : Activity() {
             insets
         }
         setContentView(root)
+        androidx.core.view.WindowInsetsControllerCompat(window,root).apply{
+            isAppearanceLightStatusBars=colors.light
+            isAppearanceLightNavigationBars=colors.light
+        }
         AppUpdates.check(this)
         if(android.os.Build.VERSION.SDK_INT>=33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED &&
@@ -239,10 +239,32 @@ class MainActivity : Activity() {
     }
 
     private fun buildHome() {
-        content.addView(subscriptionCard(compact=true),margin(0,8))
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
-        val records = JourneyStore.getRecords(this)
+        val records = JourneyStore.getRecords(this).filter { it.optString("vehicle",VehicleProfile.CAR)==VehicleProfile.current(prefs) }
         val wide = resources.configuration.screenWidthDp >= 600
+        val offer = records.firstOrNull { selectedOfferApp == null || it.optString("app").equals(selectedOfferApp,true) }
+        fun amount(key:String):Double? = offer?.optDouble(key,Double.NaN)?.takeIf { it.isFinite() && it >= 0 }
+        fun number(key:String):String = CockpitMetric.value(amount(key))
+        val classification = offer?.optString("classification")
+        val verdictColor = when(classification) {"GOOD"->green;"BAD"->red;"REVIEW"->amber;else->muted}
+        val dayStart=java.util.Calendar.getInstance().apply{set(java.util.Calendar.HOUR_OF_DAY,0);set(java.util.Calendar.MINUTE,0);set(java.util.Calendar.SECOND,0);set(java.util.Calendar.MILLISECOND,0)}.timeInMillis
+        val today=records.filter{it.optLong("timestamp")>=dayStart}
+        val gauges=card().apply { setPadding(dp(8),dp(8),dp(8),dp(4)); background=DriverPremium.surface(this@MainActivity) }
+        val gaugeRow=horizontal()
+        gaugeRow.addView(CockpitGaugeView(this,"R$/km",amount("perKm"),prefs.getFloat("min_per_km",1.65f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
+        gaugeRow.addView(CockpitGaugeView(this,"R$/hora",amount("perHour"),prefs.getFloat("min_per_hour",45f).toDouble(),verdictColor),LinearLayout.LayoutParams(0,dp(if(wide)140 else 122),1f))
+        gauges.addView(gaugeRow)
+        val goal=card().apply {setPadding(dp(12),dp(10),dp(12),dp(8))}
+        val goalRow=horizontal()
+        goalRow.addView(metric("META POR HORA",money(prefs.getFloat("min_per_hour",45f))),weight())
+        goalRow.addView(metric("OFERTAS HOJE",today.size.toString()).apply{setPadding(dp(10),0,0,0)},weight())
+        goalRow.addView(label("AJUSTAR LIMITES",10f,gold,true).apply{
+            gravity=Gravity.CENTER;maxLines=2;minHeight=dp(48);setPadding(dp(6),dp(4),dp(6),dp(4))
+            background=rounded(bgInput,12,border);isClickable=true;isFocusable=true;contentDescription="Ajustar metas e limites"
+            setOnClickListener{showTab("Semáforo")}
+        },LinearLayout.LayoutParams(dp(84),dp(48)))
+        goal.addView(goalRow)
+        if(!wide){content.addView(gauges,margin(0,10));content.addView(goal,margin(0,8))}
         val enabledServices=Settings.Secure.getString(contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
         if(ReaderVersions.hasOtherEnabledService(enabledServices,packageName)) {
             val conflict=card()
@@ -286,7 +308,14 @@ class MainActivity : Activity() {
         diagnostics.addView(label(prefs.getString("ai_status", "IA: aguardando oferta") ?: "IA: aguardando oferta", 12f, muted, false, 4, 0))
         diagnostics.visibility = View.GONE
         val status = horizontal().apply { setPadding(dp(4), dp(12), dp(4), dp(4)) }
-        status.addView(label("PAINEL DO MOTORISTA", 11f, gold, true), weight())
+        status.addView(label("VEÍCULO", 10f, gold, true), weight())
+        for(mode in listOf(VehicleProfile.CAR,VehicleProfile.MOTORCYCLE))status.addView(label(VehicleProfile.label(mode),11f,if(VehicleProfile.current(prefs)==mode)bg else muted,true).apply {
+            gravity=Gravity.CENTER;minHeight=dp(28);setPadding(dp(8),0,dp(8),0)
+            isSelected=VehicleProfile.current(prefs)==mode
+            background=rounded(if(isSelected)gold else bgInput,10,border)
+            isClickable=true;isFocusable=true;contentDescription="Selecionar "+VehicleProfile.label(mode)
+            setOnClickListener { if(VehicleProfile.select(prefs,mode))showTab("Início") }
+        },LinearLayout.LayoutParams(-2,dp(28)).apply{rightMargin=dp(5)})
         val online = isOperationalOnline()
         status.addView(pill(if (online) "● LEITURA ATIVA" else "● LEITURA PAUSADA", if (online) green else muted))
         content.addView(status)
@@ -295,7 +324,7 @@ class MainActivity : Activity() {
         fun feature(title: String, key: String) {
             val tile = card().apply{setPadding(dp(12),dp(8),dp(12),dp(8))}
             val row = horizontal()
-            row.addView(label(title, 15f, white, true), weight())
+            row.addView(label(if(resources.configuration.screenWidthDp<360)title.substringAfter(" ") else title, 15f, white, true).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(10,15,1,android.util.TypedValue.COMPLEX_UNIT_SP)}, weight())
             row.addView(Switch(this).apply {
                 contentDescription = title
                 isChecked = prefs.getBoolean(key, false) && prefs.getBoolean("reader_disclosure_accepted", false)
@@ -323,79 +352,74 @@ class MainActivity : Activity() {
         feature("● Semáforo", "traffic_enabled")
         content.addView(controls)
 
-        val offerCard = card().apply{setPadding(dp(16),dp(14),dp(16),dp(14))}
-        offerCard.addView(label("ÚLTIMA OFERTA", 17f, white, true, 0, 8).apply{gravity=Gravity.CENTER})
-        val offer = records.firstOrNull { selectedOfferApp == null || it.optString("app").equals(selectedOfferApp,true) }
-        selectedOfferApp?.let{offerCard.addView(pill(it,gold))}
-        fun number(key: String): String = offer?.let { String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.2f", it.optDouble(key)) } ?: "—"
-        val totals = horizontal()
-        totals.addView(metric("VALOR", if (offer == null) "—" else "R$ " + number("fare")), weight())
-        totals.addView(metric("PERCURSO TOTAL", number("totalKm") + " km"), weight())
-        totals.addView(metric("TEMPO TOTAL", number("minutes") + " min"), weight())
+        val offerCard = card().apply{
+            setPadding(dp(18),dp(14),dp(18),dp(14))
+            background=DriverPremium.surface(this@MainActivity)
+        }
+        val offerHeading=horizontal().apply {gravity=Gravity.CENTER}
+        offerHeading.addView(label("ÚLTIMA OFERTA", 16f, gold, true, 0, 6).apply{gravity=Gravity.CENTER},weight())
+        offer?.optString("app")?.takeIf{it.isNotBlank()}?.let{offerHeading.addView(pill(it,gold))}
+        offerCard.addView(offerHeading)
+        offerCard.addView(label(if(offer==null)"—" else "R$ "+number("fare"),42f,white,true,4,8).apply{
+            gravity=Gravity.CENTER;maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(24,44,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+        },LinearLayout.LayoutParams(-1,dp(62)))
+        val totals=horizontal()
+        totals.addView(metric("PERCURSO TOTAL",number("totalKm")+" km"),weight())
+        totals.addView(metric("TEMPO TOTAL",number("minutes")+" min"),weight())
         offerCard.addView(totals)
         offerCard.addView(View(this).apply { setBackgroundColor(border) }, LinearLayout.LayoutParams(-1, dp(1)).apply { topMargin = dp(8); bottomMargin = dp(8) })
-        val arrival = offer?.optDouble("pickupMinutes", Double.NaN)
-        offerCard.addView(label("Até o passageiro: " + if (arrival != null && arrival.isFinite()) String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.1f min", arrival) else "não identificado", 12f, muted, false, 0, 4))
-        offerCard.addView(label("Nota: " + (offer?.optString("passengerRating")?.takeIf { it.isNotBlank() } ?: "não identificada"), 12f, muted, false, 0, 6))
         val rates = horizontal()
         rates.addView(metric("R$/KM", if (offer == null) "—" else "R$ " + number("perKm")), weight())
         rates.addView(metric("R$/HORA", if (offer == null) "—" else "R$ " + number("perHour")), weight())
         offerCard.addView(rates)
-        val classification = offer?.optString("classification")
         offerCard.addView(label(when (classification) { "GOOD" -> "✓ BOA CORRIDA"; "BAD" -> "ABAIXO DOS LIMITES"; "REVIEW" -> "AVALIE A CORRIDA"; else -> "AGUARDANDO UMA OFERTA" }, 16f, if (offer == null) muted else Color.WHITE, true, 12, 8).apply {
             gravity = Gravity.CENTER
-            val edge=when(classification){"GOOD"->Color.rgb(54,240,71);"BAD"->Color.rgb(237,78,69);"REVIEW"->gold;else->border}
-            val fill=when(classification){"GOOD"->Color.rgb(0,106,20);"BAD"->Color.rgb(106,19,19);"REVIEW"->Color.rgb(106,73,5);else->panel}
-            background=GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,intArrayOf(edge,fill)).apply{cornerRadius=dp(16).toFloat();setStroke(dp(1),edge)}
+            val edge=when(classification){"GOOD"->green;"BAD"->red;"REVIEW"->amber;else->muted}
+            setTextColor(edge)
+            background=rounded(androidx.core.graphics.ColorUtils.blendARGB(panel,edge,.12f),14,androidx.core.graphics.ColorUtils.blendARGB(panel,edge,.45f))
         }, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(12) })
         offerCard.addView(label(if (offer == null) "Ative a leitura e abra o aplicativo de motorista." else "Valores brutos • inclui chegada quando informada na oferta.", 12f, muted, false, 12, 0))
 
+        val offerDetails=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;visibility=View.GONE}
+        val arrival = offer?.optDouble("pickupMinutes", Double.NaN)
+        offerDetails.addView(label("Até o passageiro: " + if (arrival != null && arrival.isFinite()) String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.1f min", arrival) else "não identificado", 12f, muted, false, 0, 4))
+        offerDetails.addView(label("Nota: " + (offer?.optString("passengerRating")?.takeIf { it.isNotBlank() } ?: "não identificada"), 12f, muted, false, 0, 6))
+        offerCard.addView(action("DETALHES DA OFERTA",false){offerDetails.visibility=if(offerDetails.visibility==View.VISIBLE)View.GONE else View.VISIBLE})
+        offerCard.addView(offerDetails)
+
         val filters = card()
         filters.addView(label("FILTRO DE GANHO", 15f, gold, true, 0, 8))
-        for((title,value)in listOf("Mínimo por km" to prefs.getFloat("min_per_km",1.8f),"Mínimo por hora" to prefs.getFloat("good_per_hour",60f))) {
+        for((title,value)in listOf("Mínimo por km" to prefs.getFloat("min_per_km",1.65f),"Mínimo por hora" to prefs.getFloat("min_per_hour",45f))) {
             val row=horizontal().apply{setPadding(0,dp(4),0,dp(4))}
             row.addView(label(title,12f,muted,false),weight())
             row.addView(label(money(value),18f,gold,true))
             filters.addView(row)
         }
         filters.addView(action("AJUSTAR LIMITES  ›", false) { showTab("Semáforo") })
-        val rail=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;background=rounded(panel,20,border);setPadding(dp(7),dp(8),dp(7),dp(8))}
+        val rail=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;background=DriverPremium.surface(this@MainActivity);setPadding(dp(7),dp(8),dp(7),dp(8))}
         for((app,color) in listOf("Todos" to Color.rgb(33,33,35),"Uber" to Color.BLACK,"99" to Color.rgb(255,214,32),"inDrive" to Color.rgb(151,234,18),"iFood" to Color.rgb(231,27,49))) {
-            rail.addView(label(app,if(app=="Todos")10f else 16f,if(app=="99" || app=="inDrive")Color.BLACK else Color.WHITE,true).apply {
-                gravity=Gravity.CENTER;minHeight=dp(46)
-                background=rounded(color,14,if(selectedOfferApp==app || (app=="Todos" && selectedOfferApp==null))gold else border)
+            rail.addView(label(app,if(app=="Todos")12f else 14f,muted,true).apply {
+                gravity=Gravity.CENTER;minHeight=dp(48);maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+                val selected=selectedOfferApp==app || (app=="Todos" && selectedOfferApp==null)
+                setTextColor(if(app=="Todos"){if(selected)gold else muted}else if(app=="99"||app=="inDrive")Color.BLACK else Color.WHITE)
+                background=rounded(if(app=="Todos"){if(selected)androidx.core.graphics.ColorUtils.blendARGB(panel,gold,.12f)else panel}else color,12,if(selected)gold else if(app=="Uber")Color.rgb(72,74,82)else Color.TRANSPARENT)
                 isClickable=true;isFocusable=true;contentDescription="Mostrar ofertas: $app"
                 setOnClickListener{selectedOfferApp=if(app=="Todos")null else app;showTab("Início")}
-            },LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(6)})
+            },LinearLayout.LayoutParams(0,dp(48),1f).apply{leftMargin=dp(3);rightMargin=dp(3)})
         }
-        val target=prefs.getFloat("min_per_hour",50f).toDouble()
-        val actual=offer?.optDouble("perHour") ?: 0.0
-        val goal=card().apply{setPadding(dp(12),dp(12),dp(12),dp(12))}
-        goal.addView(label("◎ Meta por hora",17f,gold,true,0,8))
-        goal.addView(label((if(offer==null)"—" else money(actual.toFloat()))+" / "+money(target.toFloat()),16f,white,true))
-        goal.addView(ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
-            max=100;progress=if(target>0)(actual/target*100).toInt().coerceIn(0,100)else 0
-            progressTintList=ColorStateList.valueOf(gold)
-        },LinearLayout.LayoutParams(-1,dp(12)).apply{topMargin=dp(8)})
-        goal.addView(label("Projeção da oferta atual",10f,muted,false,6,0))
-        if(wide) {
+        content.addView(rail,margin(0,10))
+        if(wide){
             val main=horizontal().apply{gravity=Gravity.TOP}
-            main.addView(rail,LinearLayout.LayoutParams(dp(78),-2).apply{topMargin=dp(14);rightMargin=dp(10)})
-            main.addView(offerCard,LinearLayout.LayoutParams(0,-2,2.2f).apply{topMargin=dp(14);rightMargin=dp(10)})
-            val side=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-            side.addView(goal);side.addView(filters,margin(0,12))
-            main.addView(side,LinearLayout.LayoutParams(0,-2,1f).apply{topMargin=dp(14)})
+            val left=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+            left.addView(gauges);left.addView(goal,margin(0,8))
+            main.addView(left,LinearLayout.LayoutParams(0,-2,1f).apply{topMargin=dp(12);rightMargin=dp(12)})
+            main.addView(offerCard,LinearLayout.LayoutParams(0,-2,1.35f).apply{topMargin=dp(12)})
             content.addView(main)
-        } else {
-            rail.orientation=LinearLayout.HORIZONTAL
-            for(i in 0 until rail.childCount)rail.getChildAt(i).layoutParams=LinearLayout.LayoutParams(0,dp(44),1f).apply{leftMargin=dp(3);rightMargin=dp(3)}
-            content.addView(rail,margin(0,12));content.addView(offerCard,margin(0,12))
-            content.addView(goal,margin(0,12));content.addView(filters,margin(0,12))
-        }
-        val dayStart=java.util.Calendar.getInstance().apply{set(java.util.Calendar.HOUR_OF_DAY,0);set(java.util.Calendar.MINUTE,0);set(java.util.Calendar.SECOND,0);set(java.util.Calendar.MILLISECOND,0)}.timeInMillis
-        val today=records.filter{it.optLong("timestamp")>=dayStart}
+        }else content.addView(offerCard,margin(0,12))
+        content.addView(action("FILTRO DE GANHO",false){filters.visibility=if(filters.visibility==View.VISIBLE)View.GONE else View.VISIBLE})
+        filters.visibility=View.GONE
+        content.addView(filters,margin(0,8))
         val values=listOf(
-            Triple("◉","OFERTAS HOJE",today.size.toString()),
             Triple("▤","VALOR EM OFERTAS",money(today.sumOf{it.optDouble("fare")}.toFloat())),
             Triple("╱","MÉDIA R$/KM",if(today.isEmpty())"—" else money(today.map{it.optDouble("perKm")}.average().toFloat())),
             Triple("◷","MÉDIA R$/HORA",if(today.isEmpty())"—" else money(today.map{it.optDouble("perHour")}.average().toFloat()))
@@ -411,6 +435,16 @@ class MainActivity : Activity() {
             summaries.addView(row)
         }
         content.addView(summaries)
+        val security=card().apply{setPadding(dp(18),dp(12),dp(18),dp(12));isClickable=true;isFocusable=true;contentDescription="Abrir câmera de segurança"}
+        val securityRow=horizontal()
+        securityRow.addView(SafetyLensView(this),LinearLayout.LayoutParams(dp(62),dp(62)))
+        val securityText=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),0,dp(8),0)}
+        securityText.addView(label("SEGURANÇA NO PERCURSO",10f,gold,true))
+        securityText.addView(label("Sua câmera. Seu controle.",17f,white,true,4,0))
+        securityText.addView(label("Gravar e acessar seus vídeos",12f,muted,false,3,0))
+        securityRow.addView(securityText,weight());securityRow.addView(label("›",28f,gold,false))
+        security.addView(securityRow);security.setOnClickListener{startActivity(Intent(this,SafetyCameraActivity::class.java))}
+        content.addView(security,margin(0,14))
         val settings = card()
         settings.addView(label("PRONTO PARA TRABALHAR?", 14f, white, true))
         settings.addView(label("Autorize a leitura e a sobreposição nos ajustes. Para usar bancos, desligue a leitura.", 12f, muted, false, 6, 2))
@@ -565,6 +599,7 @@ class MainActivity : Activity() {
     private fun buildTrafficSettings() {
         content.addView(action("Estilo do cartão • prévia e campos", true) { startActivity(android.content.Intent(this, CardStyleActivity::class.java)) })
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        content.addView(vehicleSelector(),margin(0,8))
         content.addView(label("Semáforo de Valores", 24f, white, true, 5, 2))
         content.addView(label("Configure os limites. Cada oferta será classificada automaticamente.", 13f, muted, false, 0, 12))
 
@@ -596,12 +631,12 @@ class MainActivity : Activity() {
             box.addView(head)
 
             fun format(v: Float): String = suffix + String.format(java.util.Locale("pt", "BR"), "%.2f", v)
-            val low = (prefs.getFloat(lowKey, lowDefault) * scale).toInt().coerceIn(0, 10000)
-            val high = (prefs.getFloat(highKey, highDefault) * scale).toInt().coerceIn(0, 10000)
+            val low = (DriverDefaults.value(prefs,lowKey,lowDefault) * scale).toInt().coerceIn(0, 10000)
+            val high = (DriverDefaults.value(prefs,highKey,highDefault) * scale).toInt().coerceIn(0, 10000)
             var highSeekValue = high.toFloat() / scale
             val lowText = label("● Ruim até " + format(low.toFloat() / scale), 11f, red, true, 6, 0)
             val lowSeek = SeekBar(this).apply {
-                max = 1000
+                max = if(lowKey=="min_rating")500 else 1000
                 progress = low.coerceIn(0, max)
                 progressTintList = ColorStateList.valueOf(red)
                 thumbTintList = ColorStateList.valueOf(red)
@@ -614,13 +649,15 @@ class MainActivity : Activity() {
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
                         val value = (seekBar?.progress ?: low) .toFloat() / scale
-                        prefs.edit().putFloat(lowKey, value).apply()
+                        val upper=maxOf(value,highSeekValue)
+                        prefs.edit().putFloat(lowKey,value).putFloat(highKey,upper).apply()
+                        showTab("Semáforo")
                     }
                 })
             }
             val highText = label("● Bom a partir de " + format(highSeekValue), 11f, green, true, 3, 0)
             val highSeek = SeekBar(this).apply {
-                max = 1000
+                max = if(lowKey=="min_rating")500 else 1000
                 progress = high.coerceIn(0, max)
                 progressTintList = ColorStateList.valueOf(green)
                 thumbTintList = ColorStateList.valueOf(green)
@@ -632,7 +669,9 @@ class MainActivity : Activity() {
                     }
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                        prefs.edit().putFloat(highKey, highSeekValue).apply()
+                        val lower=minOf(lowSeek.progress.toFloat()/scale,highSeekValue)
+                        prefs.edit().putFloat(lowKey,lower).putFloat(highKey,highSeekValue).apply()
+                        showTab("Semáforo")
                     }
                 })
             }
@@ -644,9 +683,9 @@ class MainActivity : Activity() {
             content.addView(box, margin(0, 7))
         }
 
-        rangeControl("Ganho por Km", "bad_per_km", "min_per_km", 1.50f, 1.80f, 100, "R$ ")
-        rangeControl("Ganho por Hora", "min_per_hour", "good_per_hour", 50f, 60f, 1, "R$ ")
-        rangeControl("Nota do Passageiro", "min_rating", "good_rating", 4.80f, 4.90f, 100, "★ ")
+        rangeControl("Ganho por Km", "bad_per_km", "good_per_km", 1.10f, 1.54f, 100, "R$ ")
+        rangeControl("Ganho por Hora", "bad_per_hour", "good_per_hour", 30f, 44f, 1, "R$ ")
+        rangeControl("Nota do Passageiro", "min_rating", "good_rating", 4.60f, 4.65f, 100, "★ ")
 
         val minimums = card()
         minimums.addView(label("GANHOS MÍNIMOS", 11f, gold, true))
@@ -668,7 +707,7 @@ class MainActivity : Activity() {
             row.setPadding(0, dp(8), 0, dp(8))
             minimums.addView(row)
         }
-        editMinimum("Valor mínimo da viagem", "min_fare", 10f)
+        editMinimum("Valor mínimo da viagem", "min_fare", 0f)
         editMinimum("Lucro líquido mínimo", "min_profit", 0f)
         content.addView(minimums, margin(0, 7))
         content.addView(action("VOLTAR AO INÍCIO", false) { showTab("Início") })
@@ -733,7 +772,8 @@ class MainActivity : Activity() {
             }
             val entry = card()
             val top = horizontal()
-            top.addView(label(app, 14f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            val profile=item.optString("vehicle").takeIf{it.isNotBlank()}?.let{VehicleProfile.label(it)}
+            top.addView(label(app+(profile?.let{" • $it"}?:""), 14f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
             top.addView(pill(status, statusColor))
             entry.addView(top)
             entry.addView(label(recordedAt,16f,white,true,10,6))
@@ -798,11 +838,27 @@ class MainActivity : Activity() {
         if(!compact)addView(label("Planos em preparação. A contratação será disponibilizada em uma próxima atualização.",12f,muted,false,10,0))
     }
 
+    private fun vehicleSelector():LinearLayout = card().apply {
+        val prefs=getSharedPreferences("settings",MODE_PRIVATE)
+        val active=VehicleProfile.current(prefs)
+        addView(label("SEU VEÍCULO • "+VehicleProfile.label(active).uppercase(),11f,gold,true))
+        val row=horizontal()
+        for(mode in listOf(VehicleProfile.CAR,VehicleProfile.MOTORCYCLE))row.addView(action(VehicleProfile.label(mode),mode==active) {
+            if(mode!=active) {
+                if(VehicleProfile.select(prefs,mode))showTab(selectedTab)
+                else Toast.makeText(this@MainActivity,"Não foi possível salvar o veículo. Tente novamente.",Toast.LENGTH_LONG).show()
+            }
+        }.apply{contentDescription="Selecionar "+VehicleProfile.label(mode)},LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=dp(3);rightMargin=dp(3)})
+        addView(row)
+        addView(label("Metas, custos e faixas ficam salvos por veículo. Ao usar outro perfil pela primeira vez, confira os valores herdados nos ajustes.",11f,muted,false,4,0))
+    }
+
     private fun buildProfile() {
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         content.addView(label("Configurações", 28f, white, true, 18, 3))
         content.addView(label("Ajustes, metas e suporte em um só lugar.", 14f, muted, false, 0, 16))
 
+        content.addView(vehicleSelector(),margin(0,10))
         val appearance = card()
         appearance.addView(label("APARÊNCIA",11f,gold,true))
         appearance.addView(label("Um tema para cada momento",20f,white,true,4,5))
@@ -879,7 +935,7 @@ class MainActivity : Activity() {
                     .setNegativeButton("Cancelar", null)
                     .setPositiveButton("Salvar") { _, _ ->
                         field.text.toString().replace(",", ".").toFloatOrNull()?.let { value ->
-                            if (value >= 0f) prefs.edit().putFloat(key, value).apply()
+                            if (value.isFinite() && value >= 0f) prefs.edit().putFloat(key, value).apply()
                         }
                         showTab("Perfil")
                     }.show()
@@ -887,9 +943,9 @@ class MainActivity : Activity() {
             row.setPadding(0, dp(9), 0, dp(9))
             limits.addView(row)
         }
-        editableGoal("R$/km mínimo", "min_per_km", 1.8f)
-        editableGoal("R$/hora mínimo", "min_per_hour", 50f)
-        editableGoal("Custo estimado por km", "cost_per_km", 0.65f)
+        editableGoal("R$/km mínimo", "min_per_km", 1.65f)
+        editableGoal("R$/hora mínimo", "min_per_hour", 45f)
+        editableGoal("Custo estimado por km", "cost_per_km", 1.50f)
 
         limits.addView(label("OPÇÕES DA TAG", 11f, gold, true, 14, 0))
 
@@ -957,7 +1013,8 @@ class MainActivity : Activity() {
         val support = card()
         support.addView(label("AJUDA E SUPORTE",18f,gold,true))
         support.addView(label("Escolha o motivo para falar com o suporte.",13f,muted,false,3,5))
-        support.addView(action("ABRIR AJUDA E SUPORTE  ›",true) {startActivity(Intent(this,HelpSupportActivity::class.java))})
+        support.addView(action("SUPORTE NO WHATSAPP  ›",true){SupportContact.open(this,"Ajuda com o aplicativo")})
+        support.addView(action("ABRIR AJUDA E SUPORTE  ›",false) {startActivity(Intent(this,HelpSupportActivity::class.java))})
         content.addView(support,margin(0,14))
 
         // Logout
@@ -985,7 +1042,7 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(16), dp(16), dp(16))
-        background = rounded(panel,22,border)
+        background = DriverPremium.surface(this@MainActivity)
         elevation = dp(1).toFloat()
         layoutParams = margin(0, 10)
     }
@@ -1037,8 +1094,8 @@ class MainActivity : Activity() {
 
     private fun metric(title: String, value: String): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        addView(label(title, 10f, muted, true))
-        addView(label(value, 26f, gold, true, 6, 0).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(14,28,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
+        addView(label(title, 10f, muted, true).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP)},LinearLayout.LayoutParams(-1,dp(16)))
+        addView(label(value, 26f, gold, true, 4, 0).apply{maxLines=1;setAutoSizeTextTypeUniformWithConfiguration(10,26,1,android.util.TypedValue.COMPLEX_UNIT_SP)},LinearLayout.LayoutParams(-1,dp(38)))
     }
 
     private fun financeStat(title: String, value: String): LinearLayout = LinearLayout(this).apply {

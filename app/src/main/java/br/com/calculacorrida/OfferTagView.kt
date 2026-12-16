@@ -113,17 +113,17 @@ class OfferTagView(context: Context) : LinearLayout(context) {
         }
         fun indicator(value:Double?,low:String,high:String,lowDefault:Float,highDefault:Float):Int = when {
             value==null -> Color.GRAY
-            value < TripCalculator.threshold(prefs.getFloat(low,lowDefault)) -> Color.rgb(209,48,57)
-            value >= TripCalculator.threshold(prefs.getFloat(high,highDefault)) -> Color.rgb(0,146,99)
+            value < TripCalculator.threshold(DriverDefaults.value(prefs,low,lowDefault)) -> Color.rgb(209,48,57)
+            value >= TripCalculator.threshold(DriverDefaults.value(prefs,high,highDefault)) -> Color.rgb(0,146,99)
             else -> Color.rgb(217,152,22)
         }
-        metric("card_km","R$/Km",amount(valuePerKm),indicator(valuePerKm,"bad_per_km","min_per_km",1.5f,1.8f))
-        metric("card_hour","R$/Hora",amount(valuePerHour),indicator(valuePerHour,"min_per_hour","good_per_hour",50f,60f))
-        metric("card_rating","Nota",rating?.replace('.',',')?:"—",indicator(rating?.replace(',','.')?.toDoubleOrNull(),"min_rating","good_rating",4.8f,4.9f))
+        metric("card_km","R$/Km",amount(valuePerKm),indicator(valuePerKm,"bad_per_km","good_per_km",1.10f,1.54f))
+        metric("card_hour","R$/Hora",amount(valuePerHour),indicator(valuePerHour,"bad_per_hour","good_per_hour",30f,44f))
+        metric("card_rating","Nota",rating?.replace('.',',')?:"—",indicator(rating?.replace(',','.')?.toDoubleOrNull(),"min_rating","good_rating",4.60f,4.65f))
         body.addView(metrics)
         var profitDescription = ""
         if (prefs.getBoolean("show_profit", false) && fareValue != null) {
-            OfferProfit.estimate(fareValue, totalKm, TripCalculator.threshold(prefs.getFloat("cost_per_km", .65f)))?.let { estimate ->
+            OfferProfit.estimate(fareValue, totalKm, TripCalculator.threshold(prefs.getFloat("cost_per_km", 1.50f)))?.let { estimate ->
                 profitDescription = "Margem estimada: ${amount(estimate.percent)}% • R$ ${amount(estimate.amount)}"
                 body.addView(line(12f, if (estimate.amount >= 0) fg else Color.rgb(209,48,57), true).apply {
                     text = profitDescription

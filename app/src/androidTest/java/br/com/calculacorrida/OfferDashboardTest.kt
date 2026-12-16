@@ -89,8 +89,8 @@ class OfferDashboardTest {
             saveScreen("dashboard-current.png")
             instrumentation.runOnMainSync {
                 fun openProfile(view:View):Boolean {
-                    if(view is TextView && view.text.toString()=="Configurações") {
-                        (view.parent as? View)?.performClick()
+                    if(view.contentDescription?.toString()=="Configurações" && view.isClickable) {
+                        view.performClick()
                         return true
                     }
                     if(view is ViewGroup)for(i in 0 until view.childCount)if(openProfile(view.getChildAt(i)))return true

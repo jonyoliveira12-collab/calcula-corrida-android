@@ -24,7 +24,9 @@ object JourneyStore {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val records = readArray(prefs.getString(KEY_RECORDS, null))
         val now = System.currentTimeMillis()
+        val vehicle=VehicleProfile.current(context.getSharedPreferences("settings",Context.MODE_PRIVATE))
         val signature = listOf(
+            vehicle,
             offer.fare, offer.pickupKm, offer.tripKm, offer.minutes,
             offer.passengerRating.orEmpty(), offer.pickupAddress.orEmpty(),
             offer.destinationAddress.orEmpty(), driverPackage
@@ -48,6 +50,7 @@ object JourneyStore {
                 "IFOOD" -> "iFood"
                 else -> if(driverPackage=="manual")"Manual" else "Aplicativo"
             })
+            put("vehicle",vehicle)
             put("fare", result.fare)
             put("pickupKm", result.pickupKm)
             put("tripKm", result.tripKm)
