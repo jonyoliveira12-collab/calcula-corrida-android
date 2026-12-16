@@ -1,8 +1,0 @@
-name: Build Android APK (manual only)
-on:
-  workflow_dispatch:
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "Use the Build JHONDRIVER APK workflow for signed builds."
