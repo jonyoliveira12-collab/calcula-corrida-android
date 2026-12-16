@@ -152,12 +152,19 @@ class ReaderConcurrentOffersTest {
         val oldPositions=prefs.all.filterKeys{it.startsWith("offer_tag_x_") || it.startsWith("offer_tag_y_")}
 
         val originalJourney = context.getSharedPreferences("journey", 0).getString("offers", null)
+        // This scenario intentionally expects Uber BAD and 99 GOOD. Fix the
+        // thresholds for the fixture instead of depending on first-run defaults.
+        val fixtureThresholds = mapOf("bad_per_km" to 1.50f, "good_per_km" to 1.80f,
+            "bad_per_hour" to 50f, "good_per_hour" to 60f,
+            "min_rating" to 4.80f, "good_rating" to 4.90f)
+        val originalThresholds = fixtureThresholds.keys.associateWith { prefs.all[it] }
         try {
             shell("settings delete secure enabled_accessibility_services")
             shell("settings put secure accessibility_enabled 0")
             listOf("com.ubercab.driver", "com.app99.driver", "br.com.calculacorrida.fixture.backdrop").forEach { shell("am force-stop $it") }
             shell("wm user-rotation lock 1")
             listOf(context.packageName, "com.ubercab.driver", "com.app99.driver").forEach { shell("appops set $it SYSTEM_ALERT_WINDOW allow") }
+            prefs.edit().apply { fixtureThresholds.forEach { (key, value) -> putFloat(key, value) } }.commit()
             prefs.edit().putBoolean("copilot_enabled", true).putBoolean("traffic_enabled", false)
                 .putBoolean("reader_paused", false).putBoolean("reader_disclosure_accepted", true)
                 .putBoolean("reader_model_ready", false).putBoolean("card_km", true)
@@ -302,6 +309,9 @@ class ReaderConcurrentOffersTest {
                 oldPositions.forEach{(key,value)->if(value is Int)putInt(key,value)}
             }.commit()
             prefs.edit().putBoolean("copilot_enabled", false).putBoolean("traffic_enabled", false).remove("card_hold_seconds").apply {
+                originalThresholds.forEach { (key, value) ->
+                    if (value is Float) putFloat(key, value) else remove(key)
+                }
                 if(originalBad==null)remove("label_bad") else putString("label_bad",originalBad)
                 if(originalGood==null)remove("label_good") else putString("label_good",originalGood)
             }.commit()
