@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 class SafetyCameraActivity : Activity() {
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var waiting=false
+    private var requestedAudio=false
     private val colors by lazy { AppAppearance.palette(this) }
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
     private fun text(value:String,size:Int,color:Int=colors.text,bold:Boolean=false)=TextView(this).apply {
@@ -41,6 +42,7 @@ class SafetyCameraActivity : Activity() {
     }
     override fun onCreate(state: Bundle?) {
         AppAppearance.apply(this);super.onCreate(state);AppAppearance.styleWindow(this)
+        requestedAudio=state?.getBoolean(SafetyCameraAudio.EXTRA_AUDIO)?:false
         val outer=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL;setBackgroundColor(colors.background);setPadding(dp(20),dp(12),dp(20),dp(28)) }
         val page=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
         outer.gravity=Gravity.CENTER_HORIZONTAL
@@ -59,12 +61,27 @@ class SafetyCameraActivity : Activity() {
         space(controls,18)
         controls.addView(text(if(SafetyCameraService.recording)"Gravação em andamento" else "Proteção no seu percurso",21,colors.text,true).apply{gravity=Gravity.CENTER})
         space(controls,8)
-        controls.addView(text("Vídeo sem áudio, salvo somente neste aparelho.",13,colors.muted).apply{gravity=Gravity.CENTER})
+        val recordingMode=text(if(SafetyCameraService.usesMicrophone || (!SafetyCameraService.recording && SafetyCameraAudio.enabled(this)))"Vídeo com áudio, salvo somente neste aparelho." else "Vídeo sem áudio, salvo somente neste aparelho.",13,colors.muted).apply{gravity=Gravity.CENTER}
+        controls.addView(recordingMode)
+        space(controls,16)
+        controls.addView(Switch(this).apply {
+            text="Gravar áudio do ambiente";textSize=15f;setTextColor(colors.text)
+            isChecked=if(SafetyCameraService.recording)SafetyCameraService.usesMicrophone else SafetyCameraAudio.enabled(this@SafetyCameraActivity)
+            isEnabled=!SafetyCameraService.recording
+            setOnCheckedChangeListener{_,enabled->
+                SafetyCameraAudio.setEnabled(this@SafetyCameraActivity,enabled)
+                recordingMode.text=if(enabled)"Vídeo com áudio, salvo somente neste aparelho." else "Vídeo sem áudio, salvo somente neste aparelho."
+            }
+        },LinearLayout.LayoutParams(-1,dp(52)))
+        controls.addView(text("Com áudio, o microfone fica reservado para a câmera. Para usar o PX, grave sem áudio. A opção vale para a próxima gravação.",12,colors.muted))
         space(controls,24)
         controls.addView(button(if(SafetyCameraService.recording)"Parar e salvar vídeo" else "Iniciar gravação",true) {
             if(SafetyCameraService.recording) { stopService(Intent(this,SafetyCameraService::class.java));finish() }
             else {
+                requestedAudio=SafetyCameraAudio.enabled(this)
+                if(requestedAudio&&PxService.status.value.active){Toast.makeText(this,SafetyCameraAudio.PX_CONFLICT,Toast.LENGTH_LONG).show();return@button}
                 val required=mutableListOf(Manifest.permission.CAMERA)
+                if(requestedAudio)required.add(Manifest.permission.RECORD_AUDIO)
                 if(android.os.Build.VERSION.SDK_INT>=33)required.add(Manifest.permission.POST_NOTIFICATIONS)
                 val missing=required.filter{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}
                 if(missing.isNotEmpty())requestPermissions(missing.toTypedArray(),71) else begin()
@@ -76,7 +93,7 @@ class SafetyCameraActivity : Activity() {
         controls.addView(limits);space(controls,20)
         controls.addView(View(this).apply{setBackgroundColor(colors.border)},LinearLayout.LayoutParams(-1,dp(1)));space(controls,14)
         controls.addView(text("GRAVAÇÃO TRANSPARENTE",10,colors.gold,true).apply{letterSpacing=.08f})
-        space(controls,6);controls.addView(text("A notificação e o indicador de câmera ficam visíveis. Avise outras pessoas se aparecerem no vídeo.",12,colors.muted))
+        space(controls,6);controls.addView(text("A notificação e os indicadores de câmera e, quando ativado, microfone ficam visíveis. Avise outras pessoas se aparecerem no vídeo.",12,colors.muted))
         val gallery=panel()
         val files=File(filesDir,"safety-videos").listFiles().orEmpty().filter{it.extension=="mp4"&&it.length()>0}.sortedByDescending{it.lastModified()}
         gallery.addView(text("Seus vídeos",22,colors.text,true));space(gallery,6)
@@ -130,7 +147,7 @@ class SafetyCameraActivity : Activity() {
         }
         try {
             waiting=true
-            startForegroundService(Intent(this,SafetyCameraService::class.java))
+            startForegroundService(Intent(this,SafetyCameraService::class.java).putExtra(SafetyCameraAudio.EXTRA_AUDIO,requestedAudio))
             val deadline=android.os.SystemClock.elapsedRealtime()+15000
             handler.post(object:Runnable {
                 override fun run() {
@@ -145,6 +162,7 @@ class SafetyCameraActivity : Activity() {
         }
         catch (_: Exception) { waiting=false; Toast.makeText(this,"Não foi possível iniciar a câmera. Tente novamente com o aplicativo aberto.",Toast.LENGTH_LONG).show() }
     }
+    override fun onSaveInstanceState(out:Bundle){out.putBoolean(SafetyCameraAudio.EXTRA_AUDIO,requestedAudio);super.onSaveInstanceState(out)}
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if(waiting && !SafetyCameraService.recording) stopService(Intent(this,SafetyCameraService::class.java))
@@ -153,6 +171,6 @@ class SafetyCameraActivity : Activity() {
     override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray) {
         super.onRequestPermissionsResult(code,permissions,results)
         if(code==71 && results.isNotEmpty() && results.all { it==PackageManager.PERMISSION_GRANTED }) begin()
-        else if(code==71) Toast.makeText(this,"A gravação precisa de câmera e notificações autorizadas.",Toast.LENGTH_LONG).show()
+        else if(code==71) Toast.makeText(this,"Autorize câmera, notificações e, se ativado, microfone para gravar.",Toast.LENGTH_LONG).show()
     }
 }

@@ -18,9 +18,11 @@ class SafetyCameraStartActivity:Activity() {
     private var asked=false
     private var initiated=false
     private var completed=false
+    private var requestedAudio=false
     private fun dp(n:Int)=(resources.displayMetrics.density*n).toInt()
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
+        requestedAudio=state?.getBoolean(SafetyCameraAudio.EXTRA_AUDIO)?:SafetyCameraAudio.enabled(this)
         val p=AppAppearance.palette(this)
         window.setBackgroundDrawable(GradientDrawable().apply{setColor(p.panel);cornerRadius=dp(24).toFloat();setStroke(dp(1),p.border)})
         val body=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;setPadding(dp(24),dp(24),dp(24),dp(20))}
@@ -36,7 +38,9 @@ class SafetyCameraStartActivity:Activity() {
     private fun startWhenVisible() {
         if(!resumed||!hasWindowFocus()||isFinishing||initiated)return
         if(SafetyCameraService.recording){completed=true;finish();return}
+        if(requestedAudio&&PxService.status.value.active){Toast.makeText(this,SafetyCameraAudio.PX_CONFLICT,Toast.LENGTH_LONG).show();finish();return}
         val permissions=mutableListOf(Manifest.permission.CAMERA)
+        if(requestedAudio)permissions.add(Manifest.permission.RECORD_AUDIO)
         if(Build.VERSION.SDK_INT>=33)permissions.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing=permissions.filter{checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED}
         if(missing.isNotEmpty()){
@@ -48,7 +52,7 @@ class SafetyCameraStartActivity:Activity() {
         }
         try {
             initiated=true
-            startForegroundService(Intent(this,SafetyCameraService::class.java))
+            startForegroundService(Intent(this,SafetyCameraService::class.java).putExtra(SafetyCameraAudio.EXTRA_AUDIO,requestedAudio))
             val deadline=SystemClock.elapsedRealtime()+15000
             handler.post(object:Runnable{override fun run(){
                 if(SafetyCameraService.recording){completed=true;finish()}
@@ -59,7 +63,8 @@ class SafetyCameraStartActivity:Activity() {
     }
     override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray){
         super.onRequestPermissionsResult(code,permissions,results)
-        if(code==72){if(results.isEmpty()||results.any{it!=PackageManager.PERMISSION_GRANTED}){Toast.makeText(this,"Permita câmera e notificações para gravar.",Toast.LENGTH_LONG).show();finish()}else handler.post{startWhenVisible()}}
+        if(code==72){if(results.isEmpty()||results.any{it!=PackageManager.PERMISSION_GRANTED}){Toast.makeText(this,"Autorize câmera, notificações e, se ativado, microfone para gravar.",Toast.LENGTH_LONG).show();finish()}else handler.post{startWhenVisible()}}
     }
+    override fun onSaveInstanceState(out:Bundle){out.putBoolean(SafetyCameraAudio.EXTRA_AUDIO,requestedAudio);super.onSaveInstanceState(out)}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);if(initiated&&!completed)stopService(Intent(this,SafetyCameraService::class.java));super.onDestroy()}
 }

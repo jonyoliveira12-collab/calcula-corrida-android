@@ -34,6 +34,16 @@ class PxRadioTest {
         f.overlayTouch(MotionEvent.ACTION_DOWN);f.waitFor("background bubble starts voice"){f.enabled.get()==3&&f.microphone};f.overlayTouch(MotionEvent.ACTION_UP);f.waitFor("background release stops voice"){!f.microphone}
         f.stop();f.waitFor("bubble removed after stop"){!PxService.status.value.active&&!PxService.overlayVisibleForTest()};assertFalse(f.microphone)
     }
+    @Test fun cameraAudioCannotInterruptAnActivePxChannel()=fixture{f->
+        f.join();f.waitFor("PX connects"){PxService.status.value.connected}
+        f.main{f.context.startForegroundService(Intent(f.context,SafetyCameraService::class.java).putExtra(SafetyCameraAudio.EXTRA_AUDIO,true))}
+        f.waitFor("Audio camera is rejected while PX owns its channel"){
+            SafetyCameraService.failureReason.startsWith("PX microphone conflict") && !SafetyCameraService.recording && !SafetyCameraService.usesMicrophone
+        }
+        assertTrue(PxService.status.value.connected)
+        f.touch(MotionEvent.ACTION_DOWN);f.waitFor("PX still transmits"){f.microphone}
+        f.touch(MotionEvent.ACTION_UP);f.waitFor("PX still releases the microphone"){!f.microphone}
+    }
     @Test fun authorizedChannelStartsLocallyWithoutAnyTalkRequest()=fixture{f->
         f.direct=true;f.join();f.waitFor("PX connects"){PxService.status.value.connected};f.claimGate=CountDownLatch(1)
         f.touch(MotionEvent.ACTION_DOWN);f.waitFor("local microphone starts"){f.microphone};assertEquals("No network floor request on direct PTT",0,f.claims.get())

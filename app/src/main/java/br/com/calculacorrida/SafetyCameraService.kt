@@ -9,9 +9,10 @@ import android.os.*
 import android.widget.Toast
 import java.io.File
 
-/** Explicit user session; consecutive private silent segments. No boot/process restart or upload. */
+/** Explicit user session; consecutive private video segments with optional microphone audio. No boot/process restart or upload. */
 class SafetyCameraService : Service() {
     companion object { @Volatile var recording=false; private set
+        @Volatile var usesMicrophone=false; private set
         @Volatile internal var recordingStartedAt=0L; private set
         @Volatile internal var failureReason=""; private set
         @Volatile internal var completedSegments=0; private set
@@ -28,25 +29,48 @@ class SafetyCameraService : Service() {
     private var closing=false
     private var rotating=false
     private var generation=0L
+    private var requested=false
+    private var withAudio=false
+    private val audioManager by lazy { getSystemService(android.media.AudioManager::class.java) }
+    private val audioCallback=object:android.media.AudioManager.AudioRecordingCallback(){
+        override fun onRecordingConfigChanged(configs:MutableList<android.media.AudioRecordingConfiguration>){checkAudioCapture(configs)}
+    }
+    private fun checkAudioCapture(configs:List<android.media.AudioRecordingConfiguration> = audioManager.activeRecordingConfigurations){
+        if(closing||!withAudio||!started)return
+        val inCall=audioManager.mode==android.media.AudioManager.MODE_IN_CALL || audioManager.mode==android.media.AudioManager.MODE_IN_COMMUNICATION
+        val silenced=Build.VERSION.SDK_INT>=29 && configs.any{it.clientAudioSource==MediaRecorder.AudioSource.CAMCORDER && it.isClientSilenced}
+        if(inCall||silenced){phase="microphone interrupted";fail()}
+    }
     override fun onBind(intent:Intent?) : IBinder? = null
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int {
         if(intent?.action=="stop") { stopSelf(); return START_NOT_STICKY }
-        if(recorder!=null) return START_NOT_STICKY
+        if(intent==null){stopSelf();return START_NOT_STICKY}
+        if(recorder!=null||requested) return START_NOT_STICKY
         try {
             failureReason="";completedSegments=0
+            phase="audio permission"
+            withAudio=intent.getBooleanExtra(SafetyCameraAudio.EXTRA_AUDIO,false)
+            if(withAudio){
+                check(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED){"Microphone permission required"}
+                if(PxService.status.value.active){phase="PX microphone conflict";error("PX microphone in use")}
+                if(audioManager.mode==android.media.AudioManager.MODE_IN_CALL || audioManager.mode==android.media.AudioManager.MODE_IN_COMMUNICATION){phase="microphone interrupted";error("Communication microphone in use")}
+                usesMicrophone=true
+            }
+            requested=true
             val manager=getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel("safety_camera","Câmera de segurança",NotificationManager.IMPORTANCE_LOW))
             val stop=PendingIntent.getService(this,0,Intent(this,SafetyCameraService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
             val open=PendingIntent.getActivity(this,0,Intent(this,SafetyCameraActivity::class.java),PendingIntent.FLAG_IMMUTABLE)
             val builder=Notification.Builder(this,"safety_camera").setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setContentTitle("JD • Câmera de segurança ativa").setContentText("Vídeo sem áudio. Toque em Parar para salvar.")
+                .setContentTitle("JD • Câmera de segurança ativa").setContentText(if(withAudio)"Vídeo com áudio. Toque em Parar para salvar." else "Vídeo sem áudio. Toque em Parar para salvar.")
                 .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null,"Parar e salvar",stop).build())
             if(Build.VERSION.SDK_INT>=31)builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             val notification=builder.build()
-            if(Build.VERSION.SDK_INT>=29) startForeground(741,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) else startForeground(741,notification)
+            if(Build.VERSION.SDK_INT>=29) startForeground(741,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or (if(withAudio)ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)) else startForeground(741,notification)
             wakeLock=(getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"JHONDRIVER:SafetyCamera").apply{
                 setReferenceCounted(false);acquire(16*60*1000L)
             }
+            if(withAudio)audioManager.registerAudioRecordingCallback(audioCallback,handler)
             openCamera()
         } catch (error: Exception) { fail(error) }
         return START_NOT_STICKY
@@ -67,10 +91,12 @@ class SafetyCameraService : Service() {
         file=File(filesDir,"safety-videos").apply { mkdirs() }.let { File(it,"JD-${System.currentTimeMillis()}.mp4") }
         val r=if(Build.VERSION.SDK_INT>=31) MediaRecorder(this) else MediaRecorder()
         recorder=r
+        if(withAudio)r.setAudioSource(MediaRecorder.AudioSource.CAMCORDER)
         r.setVideoSource(MediaRecorder.VideoSource.SURFACE)
         r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
         r.setOutputFile(file!!.absolutePath)
         r.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+        if(withAudio){r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);r.setAudioEncodingBitRate(96_000);r.setAudioSamplingRate(44100);r.setAudioChannels(1)}
         r.setVideoSize(size.width,size.height)
         r.setVideoEncodingBitRate(2_000_000)
         r.setVideoFrameRate(24)
@@ -96,6 +122,7 @@ class SafetyCameraService : Service() {
                             s.setRepeatingRequest(request,null,handler)
                             phase="recorder start"
                             r.start(); recordingStartedAt=SystemClock.elapsedRealtime(); started=true; recording=true;rotating=false
+                            if(withAudio)handler.postDelayed({checkAudioCapture()},500)
                             wakeLock?.acquire(16*60*1000L)
                         } catch (error:Exception) { fail(error) }
                     }
@@ -119,7 +146,7 @@ class SafetyCameraService : Service() {
         rotating=false
         failureReason=phase+": "+(error?.javaClass?.simpleName?:"camera callback interrupted")
         android.util.Log.e("JDSafetyCamera",failureReason)
-        Toast.makeText(this,if(phase=="free storage")"Gravação encerrada: espaço insuficiente. Os vídeos anteriores foram preservados."else"A câmera foi interrompida ou está indisponível. Confira os vídeos salvos antes de iniciar novamente.",Toast.LENGTH_LONG).show()
+        Toast.makeText(this,if(phase=="microphone interrupted")"O microfone está em uso ou foi interrompido. A gravação com áudio foi encerrada; confira os vídeos salvos." else if(phase=="audio permission"||phase=="PX microphone conflict")"O áudio não iniciou. Autorize o microfone e saia do PX para gravar com som." else if(phase=="free storage")"Gravação encerrada: espaço insuficiente. Os vídeos anteriores foram preservados."else"A câmera foi interrompida ou está indisponível. Confira os vídeos salvos antes de iniciar novamente.",Toast.LENGTH_LONG).show()
         stopSelf()
     }
     private fun saveSegment(keepCamera:Boolean=false):Boolean {
@@ -150,6 +177,8 @@ class SafetyCameraService : Service() {
     override fun onDestroy() {
         closing=true;recording=false;recordingStartedAt=0L;handler.removeCallbacksAndMessages(null)
         val saved=saveSegment()
+        runCatching{audioManager.unregisterAudioRecordingCallback(audioCallback)}
+        usesMicrophone=false
         if(saved)Toast.makeText(this,"Vídeo salvo no armazenamento privado do JD.",Toast.LENGTH_LONG).show()
         runCatching{wakeLock?.let{if(it.isHeld)it.release()}};wakeLock=null
         stopForeground(STOP_FOREGROUND_REMOVE)
