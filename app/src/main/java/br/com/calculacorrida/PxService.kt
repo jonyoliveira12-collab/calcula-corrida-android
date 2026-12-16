@@ -76,6 +76,11 @@ class PxService:Service() {
             MUTE->{if(!state.value.active){stopSelf();return START_NOT_STICKY};state.value=state.value.copy(muted=!state.value.muted);applyVolumes();notice();paintBubble()}
             JOIN->{
                 if(state.value.active)return START_NOT_STICKY
+                if(SafetyCameraService.usesMicrophone){
+                    try{foreground(mediaOnly=true)}catch(_:Exception){}
+                    shutdown("Pare a câmera com áudio ou grave sem áudio para entrar no PX.")
+                    return START_NOT_STICKY
+                }
                 // Honor startForegroundService even if a permission/session changed after the UI check.
                 // Media-only notification is safe before the microphone authorization is validated.
                 try{foreground(mediaOnly=true)}catch(_:Exception){shutdown("Não foi possível iniciar o PX. Abra o aplicativo e tente novamente.");return START_NOT_STICKY}
@@ -126,7 +131,7 @@ class PxService:Service() {
             launch{while(isActive&&!stopping){delay(100);if(state.value.talking&&(SystemClock.elapsedRealtime()>=deadline||SystemClock.elapsedRealtime()-started>=(if(state.value.recorded)59000 else 29000)||privacy||room?.mayPublish!=true))releaseTalk();if(!client.currentAccount())shutdown("Sua sessão mudou.");if(directVoice&&SystemClock.elapsedRealtime()>=connectedUntil){reconnect("Reconectando ao mesmo canal…");return@launch};if(uiVisible||privacy||!Settings.canDrawOverlays(this@PxService))removeBubble()else showBubble()}}
         }catch(error:Exception){if(error is CancellationException)throw error;if(!stopping){if(error is PxAccessException)shutdown(error.message?:"Acesso encerrado.")else reconnect("Reconectando • "+(error.message?:"confira a internet"))}}
     }}
-    fun pressTalk(){if(held||stopping||!state.value.connected||state.value.audioInterrupted||privacy)return;held=true;val generation=++talkGeneration;radioSounds?.opening();requesting=true;state.value=state.value.copy(requesting=true,status="Preparando sua fala…");paintBubble();talkJob=scope.launch{
+    fun pressTalk(){if(SafetyCameraService.usesMicrophone)return;if(held||stopping||!state.value.connected||state.value.audioInterrupted||privacy)return;held=true;val generation=++talkGeneration;radioSounds?.opening();requesting=true;state.value=state.value.copy(requesting=true,status="Preparando sua fala…");paintBubble();talkJob=scope.launch{
         try{val answer=if(directVoice)JSONObject().put("can_talk",SystemClock.elapsedRealtime()<connectedUntil)else request("claim");if(!held||stopping||!client.currentAccount())return@launch
             if(!answer.optBoolean("can_talk")){held=false;state.value=state.value.copy(status="Canal ocupado. Aguarde a outra pessoa terminar.");return@launch}
             val voice=room?:return@launch
