@@ -39,10 +39,15 @@ class SafetyCameraAudioTest {
             activity=inst.startActivitySync(Intent(context,SafetyCameraStartActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             waitFor("JD starts the explicitly selected audio mode"){SafetyCameraService.recording && SafetyCameraService.usesMicrophone}
             assertTrue(context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.any{it.id==741 && it.notification.extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("com áudio")})
+            // A visible controls screen represents the user's attempt to join PX.
+            // Keep foreground-service startup rules separate from the microphone guard.
+            activity=inst.startActivitySync(Intent(context,SafetyCameraActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            inst.waitForIdleSync()
             // A second microphone owner must be rejected without stopping the camera.
             inst.runOnMainSync{context.startForegroundService(Intent(context,PxService::class.java).setAction(PxService.JOIN).putExtra("channel","00000000-0000-0000-0000-000000000001"))}
             waitFor("PX explains the camera microphone conflict"){!PxService.status.value.active && PxService.status.value.status.contains("câmera com áudio")}
             assertTrue(SafetyCameraService.recording)
+            inst.runOnMainSync{activity!!.finish()};activity=null
             val firstStart=SafetyCameraService.recordingStartedAt
             shell("input keyevent KEYCODE_SLEEP")
             waitFor("The second audio segment starts while locked"){SafetyCameraService.completedSegments>=1 && SafetyCameraService.recordingStartedAt>firstStart}
