@@ -12,7 +12,7 @@ class OfferReadingStabilizer {
 
     fun observe(pkg: String, window: Int, offer: OfferTextParser.ParsedOffer,
                 source: Source, observedAt: Long, now: Long): OfferTextParser.ParsedOffer? {
-        if (observedAt > now || now - observedAt > 2500L) return null
+        if (observedAt > now || now - observedAt > frameBudget(source)) return null
         val passengerRating = offer.passengerRating?.replace(',', '.')?.toDoubleOrNull()
         val key = financialKey(offer) + "|" + (passengerRating?.let { String.format(Locale.US, "%.2f", it) } ?: "")
         val state = states.getOrPut(pkg) { State() }
@@ -28,7 +28,7 @@ class OfferReadingStabilizer {
         }
         val candidate = state.candidate
         if (candidate == null || candidate.key != key || candidate.source != source ||
-            candidate.window != window || observedAt - candidate.last > 2500L) {
+            candidate.window != window || observedAt - candidate.last > confirmationBudget(source)) {
             state.candidate = Candidate(key, source, window, observedAt, observedAt)
             return null
         }
@@ -44,13 +44,13 @@ class OfferReadingStabilizer {
                             observedAt: Long, now: Long): Boolean {
         val state = states[pkg] ?: return false
         val publishedFare = state.published?.substringBefore('|') ?: return false
-        if (observedAt > now || now - observedAt > 2500L || observedAt <= state.latest) return false
+        if (observedAt > now || now - observedAt > frameBudget(source) || observedAt <= state.latest) return false
         if (source == Source.IMAGE && state.textAt?.let { now - it <= 1500L } == true) return false
         val key = String.format(Locale.US, "%.2f", fare)
         if (key == publishedFare) { state.partial = null; return false }
         val candidate = state.partial
         if (candidate == null || candidate.key != key || candidate.source != source ||
-            candidate.window != window || observedAt - candidate.last > 2500L) {
+            candidate.window != window || observedAt - candidate.last > confirmationBudget(source)) {
             state.partial = Candidate(key, source, window, observedAt, observedAt)
             return false
         }
@@ -60,7 +60,12 @@ class OfferReadingStabilizer {
     }
 
     fun pendingImageWindow(pkg: String, now: Long): Int? = states[pkg]?.candidate
-        ?.takeIf { it.source == Source.IMAGE && now - it.last <= 2500L }?.window
+        ?.takeIf { it.source == Source.IMAGE && now - it.last <= confirmationBudget(Source.IMAGE) }?.window
+
+    // Image recognition includes capture/fallback and model execution. A
+    // measured complete OCR took 2.8 s before its callback, not a stale frame.
+    private fun frameBudget(source: Source) = if (source == Source.IMAGE) 6000L else 2500L
+    private fun confirmationBudget(source: Source) = if (source == Source.IMAGE) 7000L else 2500L
 
     fun clear(pkg: String) { states.remove(pkg) }
     fun clear() { states.clear() }

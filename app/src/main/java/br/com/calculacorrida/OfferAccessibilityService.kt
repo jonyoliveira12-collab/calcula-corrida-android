@@ -733,8 +733,12 @@ class OfferAccessibilityService : AccessibilityService() {
             image=Bitmap.createBitmap(bitmap,0,top,bitmap.width,bitmap.height-top)
         }
         // Keep more detail in dense tablet / floating-window offer cards.
-        val factor=kotlin.math.sqrt(2_000_000.0/(image.width.toDouble()*image.height)).coerceAtMost(1.0)
-        if(factor<1.0) {
+        val pixels=image.width.toDouble()*image.height
+        // Small floating cards can split adjacent digits at native resolution.
+        // Enlarge pixels for recognition instead of guessing missing digits.
+        val factor=if(image.width<1000 && pixels<500_000)2.0
+            else kotlin.math.sqrt(2_000_000.0/pixels).coerceAtMost(1.0)
+        if(factor!=1.0) {
             val scaled=Bitmap.createScaledBitmap(image,(image.width*factor).toInt().coerceAtLeast(1),(image.height*factor).toInt().coerceAtLeast(1),true)
             if(image!==bitmap && scaled!==image)image.recycle()
             image=scaled

@@ -114,4 +114,13 @@ class OfferReadingStabilizerTest {
             confirmed.tripKm, confirmed.minutes, passengerRating = confirmed.passengerRating!!.toDouble())!!.rating)
     }
 
+    @Test fun measuredSlowOcrCanConfirmButExpiredImagesStillCannotPublish() {
+        val reader = OfferReadingStabilizer()
+        assertNull(reader.observe("99", 1, offer(), image, 100, 7000))
+        assertNull(reader.observe("99", 1, offer(), image, 1000, 4800))
+        assertEquals(1, reader.pendingImageWindow("99", 5000))
+        assertNotNull(reader.observe("99", 1, offer(), image, 5100, 8900))
+        assertNull(reader.observe("99", 1, offer(80.0), image, 100, 9000))
+    }
+
 }
