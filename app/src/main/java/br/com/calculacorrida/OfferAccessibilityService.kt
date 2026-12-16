@@ -555,10 +555,12 @@ class OfferAccessibilityService : AccessibilityService() {
     private fun requestOfferScreenshot(pkg: String) {
         if (Build.VERSION.SDK_INT < 30) { readerStatus("Neste Android a leitura depende do texto acessível da oferta"); return }
         if (screenshotInProgress || draggingTags.isNotEmpty() || pkg !in visibleDriverPackages() || !readingEnabled()) return
-        // Try eligible windows in turn. A large map/utility overlay from one
-        // driver must not permanently hide a smaller offer window from OCR.
-        val target=driverCandidates[pkg].orEmpty().filter{isOfferSized(it.bounds) && (Build.VERSION.SDK_INT>=34 || !isOccludedByDriverWindow(it))}
-            .minByOrNull{lastCaptureByWindow[pkg to it.id]?:Long.MIN_VALUE}
+        // Search all eligible windows until one produces an offer; then keep
+        // its confirmation on that same window instead of alternating cards.
+        val eligible=driverCandidates[pkg].orEmpty().filter{isOfferSized(it.bounds) && (Build.VERSION.SDK_INT>=34 || !isOccludedByDriverWindow(it))}
+        val preferred=offerReadings.pendingImageWindow(pkg, android.os.SystemClock.elapsedRealtime()) ?: detectedWindows[pkg]
+        val target=eligible.firstOrNull { it.id == preferred }
+            ?: eligible.minByOrNull{lastCaptureByWindow[pkg to it.id]?:Long.MIN_VALUE}
             ?: run { readerStatus("${driverAppName(pkg)}: aguardando janela da oferta"); return }
         val windowId = target.id
         val bounds = Rect(target.bounds)

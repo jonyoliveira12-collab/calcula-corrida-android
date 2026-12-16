@@ -45,9 +45,11 @@ class OfferReadingStabilizerTest {
     @Test fun imageOnlyOffersStillPublishAndDoNotCombineRotationsOrWindows() {
         val reader = OfferReadingStabilizer()
         assertNull(reader.observe("99", 7, offer(), image, 100, 200))
+        assertEquals(7, reader.pendingImageWindow("99", 300))
         assertNull(reader.observe("99", 7, offer(), image, 100, 500))
         assertNull(reader.observe("99", 8, offer(), image, 800, 900))
         assertNotNull(reader.observe("99", 8, offer(), image, 1500, 1600))
+        assertNull(reader.pendingImageWindow("99", 1700))
     }
 
     @Test fun metadataAndPickupSplitDoNotDuplicateFinancialCalculations() {

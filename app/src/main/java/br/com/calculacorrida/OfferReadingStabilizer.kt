@@ -59,6 +59,9 @@ class OfferReadingStabilizer {
         return observedAt - candidate.first >= 180L
     }
 
+    fun pendingImageWindow(pkg: String, now: Long): Int? = states[pkg]?.candidate
+        ?.takeIf { it.source == Source.IMAGE && now - it.last <= 2500L }?.window
+
     fun clear(pkg: String) { states.remove(pkg) }
     fun clear() { states.clear() }
 
