@@ -41,8 +41,7 @@ class OfferAccessibilityService : AccessibilityService() {
     private data class MissingOffer(var since:Long,var samples:Int)
     private val missingOffers = mutableMapOf<String,MissingOffer>()
     private val missingSourceWindows = mutableMapOf<String,Long>()
-    private data class PendingOffer(val signature: String, val offer: OfferTextParser.ParsedOffer, var hits: Int, var lastSeen: Long)
-    private val pendingOffers = mutableMapOf<String, PendingOffer>()
+    private val offerReadings = OfferReadingStabilizer()
     private val acceptedSignatures = mutableMapOf<String, String>()
     // Evita atualizar uma oferta depois que o motorista toca em Aceitar.
     private val acceptedOfferSignatures = mutableMapOf<String, String>()
@@ -60,7 +59,7 @@ class OfferAccessibilityService : AccessibilityService() {
     @Volatile private var screenshotInProgress = false
     @Volatile private var lastScreenshotAt = 0L
     private val readerHandler = Handler(Looper.getMainLooper())
-    private data class DriverFrame(val id:Int,val bounds:Rect,val text:String,val fareBounds:Rect?,val score:Long,val layer:Int=0)
+    private data class DriverFrame(val id:Int,val bounds:Rect,val text:String,val fareBounds:Rect?,val score:Long,val layer:Int=0,val observedAt:Long=0L)
     @Volatile private var captureSurfaces:List<CaptureSurface> = emptyList()
     private val displayFallbackUntil=mutableMapOf<Pair<String,Int>,Long>()
     private fun captureArea(bounds:Rect)=CaptureArea(bounds.left,bounds.top,bounds.right,bounds.bottom)
@@ -81,7 +80,7 @@ class OfferAccessibilityService : AccessibilityService() {
         if(key==VehicleProfile.KEY) {
             readerHandler.post {
                 displayedOffers.keys.toList().forEach(::forgetOffer)
-                acceptedSignatures.clear();acceptedOfferSignatures.clear();pendingOffers.clear()
+                acceptedSignatures.clear();acceptedOfferSignatures.clear();offerReadings.clear()
                 getSystemService(android.app.NotificationManager::class.java).cancel(OfferNotifications.ID)
                 readerStatus("Perfil "+VehicleProfile.label(VehicleProfile.current(getSharedPreferences("settings",MODE_PRIVATE)))+" ativo; aguardando oferta")
             }
@@ -418,7 +417,7 @@ class OfferAccessibilityService : AccessibilityService() {
                             val content=text.toString()
                             val complete=IncomingOfferPolicy.isIncoming(pkg,content) && OfferTextParser.parse(content,pkg)!=null
                             val score=(if(complete)5_000_000_000L else 0L)+(if(offerOverlay)1_000_000_000L else 0L)+bounds.width().toLong()*bounds.height()
-                            candidates.getOrPut(pkg){mutableListOf()}.add(DriverFrame(window.id,bounds,content,if(text.isNotEmpty())findFareBounds(root)else null,score,window.layer))
+                            candidates.getOrPut(pkg){mutableListOf()}.add(DriverFrame(window.id,bounds,content,if(text.isNotEmpty())findFareBounds(root)else null,score,window.layer,started))
                         } finally {root.recycle()}
                     }
                     val pkg=activeRoot?.packageName?.toString()
@@ -426,7 +425,7 @@ class OfferAccessibilityService : AccessibilityService() {
                         val bounds=Rect().also{activeRoot.getBoundsInScreen(it)}
                         if(!bounds.isEmpty) {
                             val text=StringBuilder();if(readingEnabled())collectText(activeRoot,text)
-                            candidates.getOrPut(pkg){mutableListOf()}.add(DriverFrame(activeRoot.windowId,bounds,text.toString(),null,0))
+                            candidates.getOrPut(pkg){mutableListOf()}.add(DriverFrame(activeRoot.windowId,bounds,text.toString(),null,0,observedAt=started))
                         }
                     }
                 } finally {activeRoot?.recycle()}
@@ -470,13 +469,12 @@ class OfferAccessibilityService : AccessibilityService() {
         return hasFare && (hasAction || hasRoute || (driverAppName(pkg)=="99" && IncomingOfferPolicy.hasNinetyNineOfferMarker(text)))
     }
 
-    private fun discardPreviousOfferIfFareChanged(pkg:String,windowId:Int,text:String) {
-        if(detectedWindows[pkg]!=windowId || !looksLikeOffer(pkg,text))return
-        val fare=OfferTextParser.fareOrNull(text,pkg) ?: return
-        val previous=acceptedSignatures[pkg]?.substringBefore('|')?.toDoubleOrNull() ?: return
-        if(kotlin.math.abs(fare-previous)>0.005) {
-            forgetOffer(pkg)
-        }
+    private fun discardPreviousOfferIfFareChanged(pkg: String, windowId: Int, text: String,
+            source: OfferReadingStabilizer.Source, observedAt: Long) {
+        if (detectedWindows[pkg] != windowId || !looksLikeOffer(pkg, text)) return
+        val fare = OfferTextParser.fareOrNull(text, pkg) ?: return
+        if (offerReadings.confirmsChangedFare(pkg, windowId, fare, source, observedAt,
+                android.os.SystemClock.elapsedRealtime())) forgetOffer(pkg)
     }
 
     private fun rememberVisibleOffer(pkg:String,windowId:Int) {
@@ -512,6 +510,7 @@ class OfferAccessibilityService : AccessibilityService() {
         missingOffers.remove(pkg)
         missingSourceWindows.remove(pkg)
         acceptedSignatures.remove(pkg)
+        offerReadings.clear(pkg)
         acceptedOfferSignatures.remove(pkg)
         detectedWindows.remove(pkg)
         displayedOffers.remove(pkg)
@@ -530,21 +529,25 @@ class OfferAccessibilityService : AccessibilityService() {
             return
         }
         val offer=OfferTextParser.parse(screenText,pkg) ?: run {
-            discardPreviousOfferIfFareChanged(pkg,frame.id,screenText)
+            discardPreviousOfferIfFareChanged(pkg, frame.id, screenText, OfferReadingStabilizer.Source.TEXT, frame.observedAt)
             readerStatus("Conferindo os trechos da oferta antes de calcular")
             requestOfferScreenshot(pkg);return
         }
-        rememberVisibleOffer(pkg,frame.id)
-        val signature=listOf(
-            "%.2f".format(java.util.Locale.US,offer.fare),"%.2f".format(java.util.Locale.US,offer.pickupKm),
-            "%.2f".format(java.util.Locale.US,offer.tripKm),"%.1f".format(java.util.Locale.US,offer.minutes),
-            offer.passengerRating.orEmpty(),offer.pickupMinutes?.toString().orEmpty(),offer.pickupAddress.orEmpty(),offer.destinationAddress.orEmpty()).joinToString("|")
-        if(acceptedOfferSignatures[pkg]==signature){hideOverlay(pkg);return}
+        if(detectedWindows[pkg] == frame.id) rememberVisibleOffer(pkg,frame.id)
+        submitOffer(pkg, frame.id, offer, frame.fareBounds, OfferReadingStabilizer.Source.TEXT, frame.observedAt)
+    }
+
+    private fun submitOffer(pkg: String, windowId: Int, offer: OfferTextParser.ParsedOffer,
+                            anchor: Rect?, source: OfferReadingStabilizer.Source, observedAt: Long) {
+        val signature = OfferReadingStabilizer.financialKey(offer)
+        if (acceptedOfferSignatures[pkg] == signature) { hideOverlay(pkg); return }
+        val confirmed = offerReadings.observe(pkg, windowId, offer, source, observedAt,
+            android.os.SystemClock.elapsedRealtime()) ?: return
+        val financialChange = acceptedSignatures[pkg] != signature
         acceptedOfferSignatures.remove(pkg)
-        if(acceptedSignatures[pkg]!=signature) {
-            acceptedSignatures[pkg]=signature
-            calculateAndShow(offer,frame.fareBounds,pkg)
-        }
+        acceptedSignatures[pkg] = signature
+        rememberVisibleOffer(pkg, windowId)
+        calculateAndShow(confirmed, anchor, pkg, financialChange)
     }
 
     // Alguns cartões da Uber/99 são desenhados como imagem e não aparecem na árvore
@@ -552,10 +555,12 @@ class OfferAccessibilityService : AccessibilityService() {
     private fun requestOfferScreenshot(pkg: String) {
         if (Build.VERSION.SDK_INT < 30) { readerStatus("Neste Android a leitura depende do texto acessível da oferta"); return }
         if (screenshotInProgress || draggingTags.isNotEmpty() || pkg !in visibleDriverPackages() || !readingEnabled()) return
-        // Try eligible windows in turn. A large map/utility overlay from one
-        // driver must not permanently hide a smaller offer window from OCR.
-        val target=driverCandidates[pkg].orEmpty().filter{isOfferSized(it.bounds) && (Build.VERSION.SDK_INT>=34 || !isOccludedByDriverWindow(it))}
-            .minByOrNull{lastCaptureByWindow[pkg to it.id]?:Long.MIN_VALUE}
+        // Search all eligible windows until one produces an offer; then keep
+        // its confirmation on that same window instead of alternating cards.
+        val eligible=driverCandidates[pkg].orEmpty().filter{isOfferSized(it.bounds) && (Build.VERSION.SDK_INT>=34 || !isOccludedByDriverWindow(it))}
+        val preferred=offerReadings.pendingImageWindow(pkg, android.os.SystemClock.elapsedRealtime()) ?: detectedWindows[pkg]
+        val target=eligible.firstOrNull { it.id == preferred }
+            ?: eligible.minByOrNull{lastCaptureByWindow[pkg to it.id]?:Long.MIN_VALUE}
             ?: run { readerStatus("${driverAppName(pkg)}: aguardando janela da oferta"); return }
         val windowId = target.id
         val bounds = Rect(target.bounds)
@@ -623,8 +628,20 @@ class OfferAccessibilityService : AccessibilityService() {
                 }.distinctBy{it.first}
                 hiddenAreas=hiddenViews.mapNotNull{(view,_,_)->
                     if(view.width<=0 || view.height<=0)null else {
-                        val location=IntArray(2);view.getLocationOnScreen(location)
-                        CaptureArea(location[0],location[1],location[0]+view.width,location[1]+view.height)
+                        // Match the actual window, not client coordinates that can
+                        // differ by decoration/inset pixels. Only our known views
+                        // are hidden; foreign and unrelated app windows stay blocked.
+                        val ownWindowId=runCatching {
+                            val node=view.createAccessibilityNodeInfo()
+                            try { node.windowId } finally { node.recycle() }
+                        }.getOrNull()
+                        val surface=captureSurfaces.firstOrNull {
+                            it.id==ownWindowId && it.owner==packageName && it.kind==3
+                        }
+                        if(surface!=null)surface.area else {
+                            val location=IntArray(2);view.getLocationOnScreen(location)
+                            CaptureArea(location[0],location[1],location[0]+view.width,location[1]+view.height)
+                        }
                     }
                 }.toSet()
                 val source=captureSurfaces.firstOrNull{it.id==windowId && it.owner==pkg}
@@ -690,7 +707,7 @@ class OfferAccessibilityService : AccessibilityService() {
                             // OCR has its own deadline. A slow recognition must
                             // never be mistaken for a missing screenshot callback.
                             readerHandler.postDelayed({if(current() && screenshotInProgress)finish("Reconhecimento demorou; repetindo leitura")},30000L)
-                            recognizeCaptured(pkg,windowId,bounds,offerImage,requestTime)
+                            recognizeCaptured(pkg,windowId,bounds,offerImage,requestTime,wholeWindow=!display || displayRegion==bounds)
                         }
                     }
                     override fun onFailure(errorCode:Int) {
@@ -728,8 +745,12 @@ class OfferAccessibilityService : AccessibilityService() {
             image=Bitmap.createBitmap(bitmap,0,top,bitmap.width,bitmap.height-top)
         }
         // Keep more detail in dense tablet / floating-window offer cards.
-        val factor=kotlin.math.sqrt(2_000_000.0/(image.width.toDouble()*image.height)).coerceAtMost(1.0)
-        if(factor<1.0) {
+        val pixels=image.width.toDouble()*image.height
+        // Small floating cards can split adjacent digits at native resolution.
+        // Enlarge pixels for recognition instead of guessing missing digits.
+        val factor=if(image.width<1000 && pixels<500_000)2.0
+            else kotlin.math.sqrt(2_000_000.0/pixels).coerceAtMost(1.0)
+        if(factor!=1.0) {
             val scaled=Bitmap.createScaledBitmap(image,(image.width*factor).toInt().coerceAtLeast(1),(image.height*factor).toInt().coerceAtLeast(1),true)
             if(image!==bitmap && scaled!==image)image.recycle()
             image=scaled
@@ -737,7 +758,7 @@ class OfferAccessibilityService : AccessibilityService() {
         return image
     }
 
-    private fun recognizeCaptured(pkg:String,windowId:Int,bounds:Rect,captured:Bitmap,requestTime:Long,index:Int=0) {
+    private fun recognizeCaptured(pkg:String,windowId:Int,bounds:Rect,captured:Bitmap,requestTime:Long,index:Int=0,wholeWindow:Boolean=true) {
         val angles=intArrayOf(0,0,90,270,180)
         val fullApp=bounds.width()>=resources.displayMetrics.widthPixels*.85 && bounds.height()>=resources.displayMetrics.heightPixels*.85
         val croppedFirst=index==0 && fullApp
@@ -769,8 +790,8 @@ class OfferAccessibilityService : AccessibilityService() {
                                     OfferTextParser.parse(recognized,pkg) else null
                                 recognitionStatus(pkg,"Imagem ${image.width}×${image.height} • rotação ${angles[index]} • ${recognized.length} caracteres • oferta=${offer!=null} • ${android.os.SystemClock.elapsedRealtime()-ocrStarted} ms")
                                 if(offer==null) {
-                                    discardPreviousOfferIfFareChanged(pkg,windowId,recognized)
-                                    val fullUpright=index==1 || (index==0 && !croppedFirst)
+                                    discardPreviousOfferIfFareChanged(pkg, windowId, recognized, OfferReadingStabilizer.Source.IMAGE, requestTime)
+                                    val fullUpright=wholeWindow && (index==1 || (index==0 && !croppedFirst))
                                     // Once a readable full frame shows no offer,
                                     // release OCR for the other app immediately.
                                     // A later independent frame must confirm it.
@@ -782,7 +803,7 @@ class OfferAccessibilityService : AccessibilityService() {
                                     (Regex("""(?i)\d+\s*(?:min|km)\b|aceitar|escolher|confirmar|interesse""").containsMatchIn(recognized))
                                 if(offer==null && index<angles.lastIndex && (fullFallback || index>1 || OfferCapturePolicy.needsRotationRetry(recognized))) {
                                     retry=true
-                                    recognizeCaptured(pkg,windowId,bounds,captured,requestTime,if(index==0 && !croppedFirst)2 else index+1)
+                                    recognizeCaptured(pkg,windowId,bounds,captured,requestTime,if(index==0 && !croppedFirst)2 else index+1,wholeWindow)
                                     return@addOnSuccessListener
                                 }
                                 if (offer == null) {
@@ -790,22 +811,9 @@ class OfferAccessibilityService : AccessibilityService() {
                                     // A partial OCR frame must not erase a complete recent offer.
                                     // The per-window expiry removes stale cards if the offer disappears.
                                 } else {
-                                    rememberVisibleOffer(pkg,windowId)
-                                    val signature = listOf(
-                                        "%.2f".format(java.util.Locale.US, offer.fare),
-                                        "%.2f".format(java.util.Locale.US, offer.pickupKm),
-                                        "%.2f".format(java.util.Locale.US, offer.tripKm),
-                                        "%.1f".format(java.util.Locale.US, offer.minutes),
-                                        offer.passengerRating.orEmpty(),
-            offer.pickupMinutes?.toString().orEmpty(),
-                                        offer.pickupAddress.orEmpty(),
-                                        offer.destinationAddress.orEmpty()
-                                    ).joinToString("|")
-                                    if (acceptedOfferSignatures[pkg] != signature && acceptedSignatures[pkg] != signature) {
-                                        acceptedOfferSignatures.remove(pkg)
-                                        acceptedSignatures[pkg] = signature
-                                        calculateAndShow(offer, null, pkg)
-                                    }
+                                    if(detectedWindows[pkg] == windowId) rememberVisibleOffer(pkg,windowId)
+                                    submitOffer(pkg, windowId, offer, null,
+                                        OfferReadingStabilizer.Source.IMAGE, requestTime)
                                 }
                             }
                             .addOnFailureListener { readerStatus("Falha ao reconhecer a imagem da oferta") }
@@ -870,7 +878,7 @@ class OfferAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun calculateAndShow(offer: OfferTextParser.ParsedOffer, anchor: Rect?, sourcePackage: String) {
+    private fun calculateAndShow(offer: OfferTextParser.ParsedOffer, anchor: Rect?, sourcePackage: String, financialChange: Boolean = true) {
         if(!readingEnabled())return
         val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
         val result = TripCalculator.calculate(
@@ -886,6 +894,13 @@ class OfferAccessibilityService : AccessibilityService() {
         readerStatus("Oferta detectada em ${driverAppName(sourcePackage)}")
         prefs.edit().putLong("reader_last_detection",System.currentTimeMillis()).apply()
         // Salva cada oferta analisada no relatório da Jornada, sem duplicar eventos repetidos.
+        if (!financialChange) {
+            // A newly confirmed passenger rating can change the traffic light,
+            // while the same money must not be recorded or announced again.
+            displayedOffers[sourcePackage] = DisplayedOffer(result, offer)
+            overlays[sourcePackage]?.let { renderTag(it, result, offer, sourcePackage) }
+            return
+        }
         JourneyStore.record(this, offer, result, sourcePackage)
         showOffer(result, offer, anchor, sourcePackage)
         val label = when(result.rating) {
@@ -911,8 +926,14 @@ class OfferAccessibilityService : AccessibilityService() {
             // app's OCR. Only the first confirmation gets priority, so an
             // unreadable/partial frame cannot starve the other visible apps.
             val missing = missingOffers[it]
-            if (missing != null && missing.samples == 1 &&
-                android.os.SystemClock.elapsedRealtime() - missing.since < 15_000L) 0 else 1
+            val now = android.os.SystemClock.elapsedRealtime()
+            when {
+                missing != null && missing.samples == 1 && now - missing.since < 15_000L -> 0
+                // Finish the second fresh capture before a slow blank window
+                // from another app can consume the confirmation interval.
+                offerReadings.pendingImageWindow(it, now) != null -> 1
+                else -> 2
+            }
         }.thenBy { lastCaptureByPackage[it] ?: 0L })
     private val lastCaptureByPackage=mutableMapOf<String,Long>()
     private val lastCaptureByWindow=mutableMapOf<Pair<String,Int>,Long>()
@@ -1152,6 +1173,7 @@ class OfferAccessibilityService : AccessibilityService() {
         missingOffers.clear()
         missingSourceWindows.clear()
         acceptedSignatures.clear()
+        offerReadings.clear()
         lastOfferSeen.clear()
         detectedWindows.clear()
         lastCaptureByWindow.clear()
@@ -1172,7 +1194,7 @@ class OfferAccessibilityService : AccessibilityService() {
         overlays.values.forEach { try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) } catch (_: Exception) {} }
         overlays.clear()
         overlayParams.clear()
-        pendingOffers.clear()
+        offerReadings.clear()
         acceptedSignatures.clear()
         acceptedOfferSignatures.clear()
         bubble?.let { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) }
